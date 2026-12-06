@@ -82,6 +82,11 @@ export default defineConfig({
       name: 'seller-end-now',
       testMatch: '**/seller-end-now.spec.ts',
     },
+    // Edit & Resubmit and the reserve rule: lists and rejects its own item through a throwaway seller.
+    {
+      name: 'seller-edit-resubmit',
+      testMatch: '**/seller-edit-resubmit.spec.ts',
+    },
     {
       name: 'buyer',
       testMatch: '**/buyer.spec.ts',

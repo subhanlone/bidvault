@@ -1,4 +1,14 @@
 {
   "//": "Advisories accepted after analysis. scripts/audit-gate.mjs fails on anything not listed here, AND fails when a listed advisory no longer appears — so an entry cannot outlive its reason. Never add an entry to silence something reachable; fix that at the root.",
-  "accepted": []
+  "accepted": [
+    {
+      "id": "GHSA-37g9-w4hg-h9qr",
+      "package": "ws",
+      "severity": "high",
+      "acceptedOn": "2026-12-06",
+      "reason": "Not reachable here. ws comes in only through socket.io-client -> engine.io-client, and engine.io-client uses it only in its Node.js transport (build/esm/transports/websocket.node.js). Its package.json `browser` field swaps that file for websocket.js, which uses the browser's own WebSocket, so Vite never bundles ws: the production build (dist/assets) contains no ws code. This app only runs in the browser, and no file in this repo (src or e2e) uses socket.io-client from Node. The flaw is a memory-exhaustion DoS in ws's handling of pings (unbounded automatic pong responses), which needs ws itself to be running.",
+      "whyNotFixed": "The fixed ws is 8.23.0, but engine.io-client 6.6.8, the latest release, pins ws to ~8.21.0, so no lockfile update can reach it. `npm audit fix --force` offers socket.io-client 4.2.0, a downgrade of more than a year that would still not fix it. An npm override would force a ws version engine.io-client does not declare support for, which this repo does not do.",
+      "tracking": "https://github.com/advisories/GHSA-37g9-w4hg-h9qr and https://github.com/socketio/socket.io (engine.io-client). When an engine.io-client release allows ws >= 8.23.0, run npm audit fix and delete this entry; the gate fails when the advisory stops appearing, which is the reminder."
+    }
+  ]
 }

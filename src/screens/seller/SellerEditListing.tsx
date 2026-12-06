@@ -27,6 +27,11 @@ const CONDITIONS: { value: ItemCondition; label: string }[] = [
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
+/** The form fields a server refusal can name in `details`; each is shown on its own input. */
+const SERVER_NAMED_FIELDS = [
+  'title', 'category', 'condition', 'description', 'startPrice', 'reservePrice', 'minIncrement', 'durationDays',
+] as const;
+
 interface FormState {
   title: string;
   category: ListingCategory | '';
@@ -176,6 +181,8 @@ export default function SellerEditListing() {
     if (form.reservePrice.trim()) {
       reservePrice = Number(form.reservePrice);
       if (!Number.isInteger(reservePrice) || reservePrice <= 0) nextErrors.reservePrice = 'Enter a valid reserve price, or leave it blank.';
+      // The server refuses this too (submitListingSchema), with the same words as the create form.
+      else if (Number.isInteger(startPrice) && reservePrice <= startPrice) nextErrors.reservePrice = 'Reserve price must be higher than starting price';
     }
     if (form.category) {
       Object.assign(nextErrors, validateCategoryFields(form.category, form.attributes));
@@ -205,20 +212,23 @@ export default function SellerEditListing() {
       showToast({ type: 'success', title: 'Resubmitted', message: 'Your listing has been resubmitted for review.' });
       navigate('/seller/items?tab=review');
     } catch (err: unknown) {
-      // The server names the field when the price or increment breaks a platform limit: show it
-      // on that field as well as in the toast.
+      // The server names the field a refusal is about (a platform limit, or a rule such as the
+      // reserve's): show each reason on its field, and the first in the toast, because the bare
+      // error of a 400 is only "Validation error".
+      const fieldErrors: Record<string, string> = {};
       if (err instanceof ApiError) {
-        const startPriceError = err.details?.startPrice?.[0];
-        const minIncrementError = err.details?.minIncrement?.[0];
-        if (startPriceError || minIncrementError) {
-          setErrors(prev => ({
-            ...prev,
-            ...(startPriceError ? { startPrice: startPriceError } : {}),
-            ...(minIncrementError ? { minIncrement: minIncrementError } : {}),
-          }));
+        for (const field of SERVER_NAMED_FIELDS) {
+          const reason = err.details?.[field]?.[0];
+          if (reason) fieldErrors[field] = reason;
         }
       }
-      showToast({ type: 'error', title: 'Could Not Resubmit', message: err instanceof Error ? err.message : 'Please try again.' });
+      const firstReason = Object.values(fieldErrors)[0];
+      if (firstReason) setErrors(prev => ({ ...prev, ...fieldErrors }));
+      showToast({
+        type: 'error',
+        title: 'Could Not Resubmit',
+        message: firstReason ?? (err instanceof Error ? err.message : 'Please try again.'),
+      });
     } finally {
       setSubmitting(false);
     }
