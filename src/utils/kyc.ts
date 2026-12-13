@@ -1,4 +1,4 @@
-import type { KycRejectReason, KycStatus } from '../types/api';
+import type { BankAccountStatus, KycRejectReason, KycStatus, KycSubmissionKind, KycVerificationStatus } from '../types/api';
 
 /**
  * What each reject or re-verify reason means, in the seller's words. The same sentences the
@@ -59,3 +59,54 @@ export function bankPayload(v: BankValues) {
     iban: v.iban.trim(),
   };
 }
+
+/* The admin's Seller verification screen (spec 6.8). */
+
+/** The reason list an admin picks from, short. */
+export const KYC_REASON_LABEL: Record<KycRejectReason, string> = {
+  IMAGE_UNCLEAR: 'Image unclear',
+  CNIC_NUMBER_MISMATCH: 'CNIC number mismatch',
+  CNIC_EXPIRED: 'CNIC expired',
+  NAME_MISMATCH: 'Name mismatch',
+  IBAN_INVALID: 'IBAN invalid',
+  OTHER: 'Other',
+};
+
+/** Every reason, in the order the admin's list shows them (KYC_REJECT_REASONS on the server). */
+export const KYC_REJECT_REASONS = [
+  'IMAGE_UNCLEAR', 'CNIC_NUMBER_MISMATCH', 'CNIC_EXPIRED', 'NAME_MISMATCH', 'IBAN_INVALID', 'OTHER',
+] as const satisfies readonly KycRejectReason[];
+
+/** The reasons a new payout account can be refused for (BANK_REJECT_REASONS on the server). */
+export const BANK_REJECT_REASONS = ['NAME_MISMATCH', 'IBAN_INVALID', 'OTHER'] as const satisfies readonly KycRejectReason[];
+
+export const KYC_KIND_LABEL: Record<KycSubmissionKind, string> = {
+  FIRST: 'First',
+  REVERIFY: 'Re-verification',
+  APPEAL: 'Appeal',
+};
+
+/** The identity queue's status filter, Pending first. */
+export const KYC_VERIFICATION_STATUSES = [
+  'PENDING', 'APPROVED', 'REJECTED', 'REVERIFY_REQUIRED', 'SUPERSEDED', 'ENDED',
+] as const satisfies readonly KycVerificationStatus[];
+
+/** The bank-change queue's status filter, Pending first. */
+export const BANK_ACCOUNT_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'REPLACED', 'ENDED'] as const satisfies readonly BankAccountStatus[];
+
+export const KYC_STATUS_LABEL: Record<KycVerificationStatus, string> = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  REVERIFY_REQUIRED: 'New documents asked for',
+  SUPERSEDED: 'Superseded',
+  ENDED: 'Ended',
+};
+
+export const BANK_STATUS_LABEL: Record<BankAccountStatus, string> = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  REPLACED: 'Replaced',
+  ENDED: 'Ended',
+};

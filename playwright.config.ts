@@ -97,6 +97,13 @@ export default defineConfig({
         launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
       },
     },
+    // The admin's Seller verification screen: signs in by itself (no saved session), as the
+    // backend tests' fixture admin, on the seeded local *_test database.
+    {
+      name: 'admin-kyc',
+      testMatch: '**/admin-kyc.spec.ts',
+      use: { ...devices['Desktop Chrome'] },
+    },
     {
       name: 'buyer',
       testMatch: '**/buyer.spec.ts',
