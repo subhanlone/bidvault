@@ -23,6 +23,9 @@ import {
 import { SellerNavbar, Button, ErrorState, ReasonModal } from '../../components/ui';
 import LimitMeter from '../../components/seller/LimitMeter';
 import SellingPausedBanner from '../../components/seller/SellingPausedBanner';
+import KycRequiredBanner from '../../components/seller/KycRequiredBanner';
+import { kycBlocksListing } from '../../utils/kyc';
+import { useSellerKyc } from '../../queries/kyc';
 import LoadingStatus from '../../components/ui/LoadingStatus';
 import ItemRow from '../../components/seller/ItemRow';
 import RespondToDisputeModal from '../../components/seller/RespondToDisputeModal';
@@ -76,6 +79,8 @@ export default function SellerMyItems() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const paused = Boolean(user && !user.isSeller && user.sellerRevokedAt);
+  // Seller KYC: a paused seller's appeal is offered by the paused banner, so this is for the rest.
+  const kyc = useSellerKyc(!paused);
   const { showToast } = useToast();
   const { clearDraft, updateDraft } = useListing();
   const now = useNow(30_000);
@@ -225,7 +230,14 @@ export default function SellerMyItems() {
         </div>
 
         {/* B5: a paused seller still reaches their sales here, with the reason they cannot list. */}
-        {paused && user?.sellerRevokedAt ? <SellingPausedBanner since={user.sellerRevokedAt} /> : <LimitMeter />}
+        {paused && user?.sellerRevokedAt ? (
+          <SellingPausedBanner since={user.sellerRevokedAt} />
+        ) : (
+          <>
+            {kycBlocksListing(kyc.data) && <KycRequiredBanner status={kyc.data} />}
+            <LimitMeter />
+          </>
+        )}
 
         <div role="tablist" aria-label="Item stage" onKeyDown={onTabKeys} className="flex gap-0.5 border-b border-border-light overflow-x-auto mb-4">
           {TAB_ORDER.map(key => {

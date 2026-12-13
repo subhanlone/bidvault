@@ -47,6 +47,8 @@ export default function BecomeSeller() {
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [submitting, setSubmitting] = useState(false);
+  // Set for the submit, so the redirect that follows the user update goes to verification.
+  const [enrolling, setEnrolling] = useState(false);
 
   const provinceId = useId();
   const termsId = useId();
@@ -59,9 +61,9 @@ export default function BecomeSeller() {
     return () => { cancelled = true; };
   }, [loadAttempt]);
 
-  // Someone who is already a seller has nothing to fill in. (This is also where the page lands
-  // after a successful submit, once the signed-in user is updated.)
-  if (user?.isSeller) return <Navigate to="/seller/dashboard" replace />;
+  // Someone who is already a seller has nothing to fill in. A successful submit lands here too, once
+  // the signed-in user is updated, and goes on to verify their identity (seller KYC).
+  if (user?.isSeller) return <Navigate to={enrolling ? '/seller/verify' : '/seller/dashboard'} replace />;
 
   // B5: an admin paused this account's selling. Enrolling again is refused by the server, and only an
   // admin can restore it, so the form is not offered; the sales already made are in My Items.
@@ -108,6 +110,7 @@ export default function BecomeSeller() {
     if (Object.keys(found).length > 0) { setErrors(found); return; }
 
     setSubmitting(true);
+    setEnrolling(true);
     const result = await becomeSeller({
       acceptTerms: true,
       termsVersion,
@@ -120,10 +123,11 @@ export default function BecomeSeller() {
 
     if (result.success) {
       writeMode(user, 'selling');
-      showToast({ type: 'success', title: 'You are now a seller', message: 'You can list your first item whenever you are ready.' });
-      navigate('/seller/dashboard', { replace: true });
+      showToast({ type: 'success', title: 'You are now a seller', message: 'Verify your identity next; you can list once an admin approves it.' });
+      navigate('/seller/verify', { replace: true });
       return;
     }
+    setEnrolling(false);
     // The server names the field it refused; show it there. Anything else is a toast.
     const named = result.details ?? {};
     const fromServer: Partial<Record<Field, string>> = {};
@@ -244,6 +248,7 @@ export default function BecomeSeller() {
               <div tabIndex={0} aria-label="Seller terms summary" className="max-h-40 overflow-y-auto px-4 py-2 text-[12.5px] text-tertiary leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md">
                 <ul className="list-disc pl-4 flex flex-col gap-1.5">
                   <li>You are 18 or older.</li>
+                  <li>You verify your identity (CNIC and a bank account in your name) and an admin approves it before you can list.</li>
                   <li>You hold one account per person, and every account of yours follows these terms.</li>
                   <li>You describe each item honestly and show photos of the actual item.</li>
                   <li>You do not bid on your own items or ask others to, to raise a price.</li>

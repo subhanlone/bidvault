@@ -44,8 +44,9 @@ export default function CameraCapture({ side, onCaptured }: CameraCaptureProps) 
           return;
         }
         streamRef.current = stream;
+        // 'live' waits for the video's first frame (onLoadedData below): before it the video has no
+        // size, and a photo taken then would be empty.
         if (videoRef.current) videoRef.current.srcObject = stream;
-        setPhase('live');
       })
       .catch(() => {
         if (!cancelled) setPhase('unavailable');
@@ -103,6 +104,7 @@ export default function CameraCapture({ side, onCaptured }: CameraCaptureProps) 
           playsInline
           muted
           aria-label={`Camera view for the ${side} of your CNIC`}
+          onLoadedData={() => setPhase((p) => (p === 'starting' ? 'live' : p))}
           className={`h-full w-full object-cover ${phase === 'captured' ? 'hidden' : ''}`}
         />
         {photo && phase === 'captured' && (

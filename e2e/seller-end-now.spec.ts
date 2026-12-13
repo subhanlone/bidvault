@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
+import { approveKycFor, sellerTermsVersion } from './helpers/kyc';
 
 /**
  * The seller's live monitor and Conclude Now (End Now until 2026-11-28): the seller watches their auction's bids
@@ -48,9 +49,11 @@ async function newSeller(request: APIRequestContext): Promise<Seller> {
   const token = await login(request, email, PASSWORD);
   const enrol = await request.post(`${API}/seller/enroll`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { acceptTerms: true, termsVersion: '2026-10', confirmAdult: true, city: 'Lahore', province: 'Punjab' },
+    data: { acceptTerms: true, termsVersion: await sellerTermsVersion(request), city: 'Lahore', province: 'Punjab' },
   });
   expect(enrol.ok(), 'enrol').toBeTruthy();
+  // Seller KYC: listing waits for an approved identity check.
+  approveKycFor(email);
   return { email, token };
 }
 

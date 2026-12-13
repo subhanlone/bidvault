@@ -5,6 +5,7 @@ import { useAuth } from '../../context/auth';
 import { useToast } from '../../context/toast';
 import { SellerNavbar, Badge, Button, Input, DeleteAccountModal, ErrorState } from '../../components/ui';
 import LoadingStatus from '../../components/ui/LoadingStatus';
+import PayoutBankCard from '../../components/seller/PayoutBankCard';
 import { api } from '../../services/api';
 import { fetchAllMyListings } from '../../services/myListings';
 import type { Listing } from '../../types/api';
@@ -294,6 +295,8 @@ export default function SellerProfile() {
                   )}
                 </div>
               </div>
+
+              <PayoutBankCard />
 
               {/* Security */}
               <div className="bg-surface border border-border-light rounded-md overflow-hidden">

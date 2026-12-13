@@ -6,6 +6,9 @@ import { api } from '../../services/api';
 import { useSellerItemsSummary } from '../../queries/sellerItems';
 import { SellerNavbar, Button, ErrorState, StatCard, ReasonModal } from '../../components/ui';
 import LimitMeter from '../../components/seller/LimitMeter';
+import KycRequiredBanner from '../../components/seller/KycRequiredBanner';
+import { kycBlocksListing } from '../../utils/kyc';
+import { useSellerKyc } from '../../queries/kyc';
 import type { SellerReview } from '../../types/api';
 import { TAB_LABELS, TAB_ORDER } from '../../utils/sellerItemStage';
 import { dateShort, pkr } from '../../utils/format';
@@ -36,6 +39,7 @@ export default function SellerDashboard() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const summary = useSellerItemsSummary();
+  const kyc = useSellerKyc();
   const [sellerStats, setSellerStats] = useState({ totalRevenue: 0, itemsSold: 0 });
   const [reviewStats, setReviewStats] = useState<{ average: number | null; count: number; reviews: SellerReview[] }>({ average: null, count: 0, reviews: [] });
   const [loading, setLoading] = useState(true);
@@ -104,6 +108,7 @@ export default function SellerDashboard() {
           </Button>
         </div>
 
+        {kycBlocksListing(kyc.data) && <KycRequiredBanner status={kyc.data} />}
         <LimitMeter />
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6">
