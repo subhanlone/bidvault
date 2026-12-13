@@ -52,6 +52,10 @@ export const keys = {
     /** GET /seller/items/summary — the tab badges. */
     summary: ['sellerItems', 'summary'] as const,
   },
+  kyc: {
+    /** GET /seller/kyc — the seller's own verification state, payout account and the bank list. */
+    status: ['kyc', 'status'] as const,
+  },
   admin: {
     /**
      * GET /admin/users: cursor-paginated and unbounded, so keyed per search term like

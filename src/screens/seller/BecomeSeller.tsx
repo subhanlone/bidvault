@@ -22,7 +22,7 @@ const PROVINCES = [
 
 const BIO_MAX = 280;
 
-type Field = 'city' | 'province' | 'phone' | 'bio' | 'terms' | 'adult';
+type Field = 'city' | 'province' | 'phone' | 'bio' | 'terms';
 
 /**
  * Turning a buying account into a selling one. Instant: there is no approval step; the safeguards
@@ -45,13 +45,11 @@ export default function BecomeSeller() {
   const [phone, setPhone] = useState('');
   const [bio, setBio] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
-  const [confirmAdult, setConfirmAdult] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [submitting, setSubmitting] = useState(false);
 
   const provinceId = useId();
   const termsId = useId();
-  const adultId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -100,7 +98,6 @@ export default function BecomeSeller() {
     else if (trimmedCity.length < 2) e.city = 'City must be at least 2 characters';
     if (!province) e.province = 'Choose your province';
     if (!acceptTerms) e.terms = 'You must accept the seller terms';
-    if (!confirmAdult) e.adult = 'You must confirm you are 18 or older';
     return e;
   };
 
@@ -114,7 +111,6 @@ export default function BecomeSeller() {
     const result = await becomeSeller({
       acceptTerms: true,
       termsVersion,
-      confirmAdult: true,
       city: city.trim(),
       province: province as (typeof PROVINCES)[number],
       ...(phone.trim() ? { phone: phone.trim() } : {}),
@@ -272,20 +268,6 @@ export default function BecomeSeller() {
                   <label htmlFor={termsId} className="text-[13px] text-body cursor-pointer">I accept the seller terms (version {termsVersion})</label>
                 </div>
                 {errors.terms && <p id={`${termsId}-error`} role="alert" className="text-[12px] text-primary mt-1">{errors.terms}</p>}
-              </div>
-              <div>
-                <div className="flex gap-2.5 items-start">
-                  <input
-                    id={adultId}
-                    type="checkbox"
-                    checked={confirmAdult}
-                    onChange={e => { setConfirmAdult(e.target.checked); clear('adult'); }}
-                    aria-describedby={errors.adult ? `${adultId}-error` : undefined}
-                    className="mt-0.5 size-4 accent-primary cursor-pointer"
-                  />
-                  <label htmlFor={adultId} className="text-[13px] text-body cursor-pointer">I am 18 or older</label>
-                </div>
-                {errors.adult && <p id={`${adultId}-error`} role="alert" className="text-[12px] text-primary mt-1">{errors.adult}</p>}
               </div>
             </div>
 

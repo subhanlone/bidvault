@@ -87,6 +87,16 @@ export default defineConfig({
       name: 'seller-edit-resubmit',
       testMatch: '**/seller-edit-resubmit.spec.ts',
     },
+    // Seller KYC: throwaway sellers verify with CNIC photos taken through a fake camera (Chromium's
+    // test device), so the live-capture flow runs without real hardware or a permission prompt.
+    {
+      name: 'seller-kyc',
+      testMatch: '**/seller-kyc.spec.ts',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
+      },
+    },
     {
       name: 'buyer',
       testMatch: '**/buyer.spec.ts',

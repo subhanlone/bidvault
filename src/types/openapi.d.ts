@@ -168,6 +168,53 @@ export type AuctionFacets = {
 
 export type AuctionStatus = "ACTIVE" | "CLOSED" | "CANCELLED";
 
+export type BankAccountStatus = "PENDING" | "APPROVED" | "REJECTED" | "REPLACED" | "ENDED";
+
+export type BankAccountView = {
+  bankName: string;
+  isOtherBank: boolean;
+  accountTitle: string | null;
+  iban: string | null;
+};
+
+export type BankChangeDetail = {
+  id: string;
+  status: BankAccountStatus;
+  submittedAt: string;
+  rejectReason: KycRejectReason | null;
+  rejectNote: string | null;
+  accountName: string;
+  requested: BankAccountView;
+  current: BankAccountView | null;
+};
+
+export type BankChangeQueueItem = {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  submittedAt: string;
+  bankName: string;
+  accountTitle: string | null;
+  ibanLast4: string | null;
+};
+
+export type BankChangeRequest = {
+  bankName: string;
+  bankNameOther?: string;
+  accountTitle: string;
+  iban: string;
+};
+
+export type BankDecision = {
+  status: BankAccountStatus;
+};
+
+export type BankDecisionRequest = {
+  reason: "NAME_MISMATCH" | "IBAN_INVALID" | "OTHER";
+  note?: string;
+};
+
 export type Bid = {
   bidId: string;
   auctionId: string;
@@ -243,7 +290,6 @@ export type EndAuctionNowRequest = {
 export type EnrollSellerRequest = {
   acceptTerms: true;
   termsVersion: string;
-  confirmAdult: true;
   city: string;
   province: "Punjab" | "Sindh" | "Khyber Pakhtunkhwa" | "Balochistan" | "Islamabad Capital Territory" | "Gilgit-Baltistan" | "Azad Jammu and Kashmir";
   phone?: string;
@@ -306,6 +352,98 @@ export type Invoice = {
 };
 
 export type ItemCondition = "NEW" | "LIKE_NEW" | "USED";
+
+export type KycDecision = {
+  status: KycVerificationStatus;
+};
+
+export type KycDecisionRequest = {
+  reason: "IMAGE_UNCLEAR" | "CNIC_NUMBER_MISMATCH" | "CNIC_EXPIRED" | "NAME_MISMATCH" | "IBAN_INVALID" | "OTHER";
+  note?: string;
+};
+
+export type KycDetail = {
+  id: string;
+  kind: KycSubmissionKind;
+  status: KycVerificationStatus;
+  cnicNumber: string | null;
+  cnicFrontUrl: string | null;
+  cnicBackUrl: string | null;
+  bank: {
+    bankName: string;
+    isOtherBank: boolean;
+    accountTitle: string | null;
+    iban: string | null;
+  };
+  accountName: string;
+  paused: boolean;
+  pauseReason: string | null;
+  rejectReason: KycRejectReason | null;
+  rejectNote: string | null;
+  reverifyReason: KycRejectReason | null;
+  reverifyNote: string | null;
+  earlier: ({
+    id: string;
+    kind: KycSubmissionKind;
+    status: KycVerificationStatus;
+    rejectReason: KycRejectReason | null;
+    rejectNote: string | null;
+    submittedAt: string;
+  })[];
+  warnings: ({
+    kind: "cnic-seen-on-ended" | "cnic-seen-on-rejected";
+    at: string;
+  })[];
+};
+
+export type KycQueueItem = {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  kind: KycSubmissionKind;
+  submittedAt: string;
+  attempt: number;
+  paused: boolean;
+  pauseReason: string | null;
+};
+
+export type KycRejectReason = "IMAGE_UNCLEAR" | "CNIC_NUMBER_MISMATCH" | "CNIC_EXPIRED" | "NAME_MISMATCH" | "IBAN_INVALID" | "OTHER";
+
+export type KycStatus = {
+  state: "NOT_SUBMITTED" | "PENDING" | "REJECTED" | "APPROVED" | "REVERIFY_REQUIRED";
+  underReview: boolean;
+  kind: KycSubmissionKind | null;
+  submittedAt: string | null;
+  rejectReason: KycRejectReason | null;
+  rejectNote: string | null;
+  reverifyReason: KycRejectReason | null;
+  reverifyNote: string | null;
+  cnicLast4: string | null;
+  paused: boolean;
+  pauseReason: string | null;
+  appealPending: boolean;
+  bank: SellerBankAccountSummary | null;
+  pendingBank: SellerBankAccountSummary | null;
+  banks: string[];
+};
+
+export type KycSubmissionKind = "FIRST" | "REVERIFY" | "APPEAL";
+
+export type KycUploadSignature = {
+  signature: string;
+  timestamp: number;
+  apiKey: string;
+  cloudName: string;
+  folder: string;
+  publicId: string;
+  format: "jpg";
+  type: "authenticated";
+  allowedFormats: string;
+  headers: string;
+};
+
+export type KycVerificationStatus = "PENDING" | "APPROVED" | "REJECTED" | "REVERIFY_REQUIRED" | "SUPERSEDED" | "ENDED";
 
 export type Listing = {
   listingId: string;
@@ -390,7 +528,7 @@ export type NotificationRead = {
   isRead: true;
 };
 
-export type NotificationType = "BID_OUTBID" | "AUCTION_WON" | "RESERVE_NOT_MET" | "LISTING_APPROVED" | "LISTING_REJECTED" | "NEW_REVIEW" | "ITEM_SHIPPED" | "PAYOUT_RECEIVED" | "DISPUTE_RAISED" | "DISPUTE_RESOLVED" | "AUCTION_CANCELLED" | "SECOND_CHANCE_OFFER" | "LISTING_RELISTED" | "REVIEW_REPLY" | "LISTING_REMOVED" | "BID_RECEIVED" | "NOT_SHIPPED_REPORTED" | "SALE_REFUNDED" | "SELLER_WELCOME" | "SELLER_LIMIT_NEAR" | "SELLER_GRADUATED" | "SELLER_LIMIT_RETURNED" | "SELLER_REVOKED" | "SELLER_RESTORED" | "SELLER_LIMIT_CHANGED" | "SELLER_LIMIT_REQUESTED" | (string & Record<never, never>);
+export type NotificationType = "BID_OUTBID" | "AUCTION_WON" | "RESERVE_NOT_MET" | "LISTING_APPROVED" | "LISTING_REJECTED" | "NEW_REVIEW" | "ITEM_SHIPPED" | "PAYOUT_RECEIVED" | "DISPUTE_RAISED" | "DISPUTE_RESOLVED" | "AUCTION_CANCELLED" | "SECOND_CHANCE_OFFER" | "LISTING_RELISTED" | "REVIEW_REPLY" | "LISTING_REMOVED" | "BID_RECEIVED" | "NOT_SHIPPED_REPORTED" | "SALE_REFUNDED" | "SELLER_WELCOME" | "SELLER_LIMIT_NEAR" | "SELLER_GRADUATED" | "SELLER_LIMIT_RETURNED" | "SELLER_REVOKED" | "SELLER_RESTORED" | "SELLER_LIMIT_CHANGED" | "SELLER_LIMIT_REQUESTED" | "SELLER_KYC_SUBMITTED" | "SELLER_KYC_APPROVED" | "SELLER_KYC_REJECTED" | "SELLER_KYC_REVERIFY_REQUESTED" | "SELLER_APPEAL_RECEIVED" | "SELLER_APPEAL_APPROVED" | "SELLER_APPEAL_REJECTED" | "SELLER_BANK_CHANGE_REQUESTED" | "SELLER_BANK_CHANGE_APPROVED" | "SELLER_BANK_CHANGE_REJECTED" | (string & Record<never, never>);
 
 export type OtpIssued = {
   message: string;
@@ -414,6 +552,11 @@ export type PaginatedAuctions = {
   nextCursor: string | null;
 };
 
+export type PaginatedBankChanges = {
+  items: BankChangeQueueItem[];
+  nextCursor: string | null;
+};
+
 export type PaginatedBids = {
   items: PublicBid[];
   nextCursor: string | null;
@@ -421,6 +564,11 @@ export type PaginatedBids = {
 
 export type PaginatedBidsWithAuction = {
   items: BidWithAuction[];
+  nextCursor: string | null;
+};
+
+export type PaginatedKycQueue = {
+  items: KycQueueItem[];
   nextCursor: string | null;
 };
 
@@ -642,6 +790,13 @@ export type RevokeSellerRequest = {
   endLiveAuctions?: boolean;
 };
 
+export type SellerBankAccountSummary = {
+  bankName: string;
+  accountTitle: string | null;
+  ibanLast4: string | null;
+  status: BankAccountStatus;
+};
+
 export type SellerItem = {
   itemId: string;
   listingCode: string;
@@ -808,6 +963,16 @@ export type SetSellerLimitRequest = {
   value: number | null;
 };
 
+export type SubmitKycRequest = {
+  cnicNumber: string;
+  cnicFrontPublicId: string;
+  cnicBackPublicId: string;
+  bankName: string;
+  bankNameOther?: string;
+  accountTitle: string;
+  iban: string;
+};
+
 export type SubmitListingRequest = {
   title: string;
   category: "Electronics & Gadgets" | "Vehicles" | "Clothing & Fashion" | "Books & Education" | "Home & Furniture" | "Sports & Fitness" | "Art & Collectibles";
@@ -939,6 +1104,10 @@ export interface GetEndpoints {
   "/admin/analytics": Analytics;
   "/admin/disputes": AdminDispute[];
   "/admin/reports": PaginatedAdminReports;
+  "/admin/seller-bank-accounts": PaginatedBankChanges;
+  "/admin/seller-bank-accounts/{id}": BankChangeDetail;
+  "/admin/seller-verifications": PaginatedKycQueue;
+  "/admin/seller-verifications/{id}": KycDetail;
   "/admin/transactions": AdminTransaction[];
   "/admin/transactions/unshipped": AdminTransaction[];
   "/admin/users": PaginatedAdminUsers;
@@ -966,6 +1135,7 @@ export interface GetEndpoints {
   "/reviews/seller/{sellerId}": SellerReviews;
   "/seller/items": PaginatedSellerItems;
   "/seller/items/summary": SellerItemsSummary;
+  "/seller/kyc": KycStatus;
   "/sellers/{sellerId}": SellerProfile;
   "/settings": PlatformSettings;
   "/settings/public": PublicSettings;
@@ -987,6 +1157,11 @@ export interface PostEndpoints {
     listingId: string;
     status: "REMOVED";
   };
+  "/admin/seller-bank-accounts/{id}/approve": BankDecision;
+  "/admin/seller-bank-accounts/{id}/reject": BankDecision;
+  "/admin/seller-verifications/{id}/approve": KycDecision;
+  "/admin/seller-verifications/{id}/reject": KycDecision;
+  "/admin/seller-verifications/{id}/request-reverification": KycDecision;
   "/admin/transactions/{transactionId}/refund": {
     transactionId: string;
     status: "REFUNDED";
@@ -1088,9 +1263,12 @@ export interface PostEndpoints {
     sellerReply: string;
     sellerReplyAt: string;
   };
+  "/seller/bank-account": KycStatus;
   "/seller/enroll": {
     user: User;
   };
+  "/seller/kyc": KycStatus;
+  "/seller/kyc/upload-signature": KycUploadSignature;
   "/seller/limit-request": {
     requestedAt: string;
     alreadyRequested: boolean;
@@ -1149,6 +1327,9 @@ export interface PostRequests {
   "/admin/auctions/{auctionId}/cancel": CancelAuctionRequest;
   "/admin/disputes/{disputeId}/resolve": ResolveDisputeRequest;
   "/admin/listings/{listingId}/takedown": TakedownListingRequest;
+  "/admin/seller-bank-accounts/{id}/reject": BankDecisionRequest;
+  "/admin/seller-verifications/{id}/reject": KycDecisionRequest;
+  "/admin/seller-verifications/{id}/request-reverification": KycDecisionRequest;
   "/admin/transactions/{transactionId}/refund": RefundSaleRequest;
   "/admin/transactions/{transactionId}/void": VoidTransactionRequest;
   "/admin/users/{userId}/anonymize": AnonymizeUserRequest;
@@ -1178,7 +1359,9 @@ export interface PostRequests {
   "/payments/{transactionId}/report-not-shipped": ReportNotShippedRequest;
   "/reviews": CreateReviewRequest;
   "/reviews/{reviewId}/reply": ReplyToReviewRequest;
+  "/seller/bank-account": BankChangeRequest;
   "/seller/enroll": EnrollSellerRequest;
+  "/seller/kyc": SubmitKycRequest;
   "/seller/limit-request": SellerLimitRequest;
 }
 
