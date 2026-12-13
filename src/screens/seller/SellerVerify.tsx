@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Clock, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../context/auth';
+import { keys } from '../../queries/keys';
 import { getKycUploadSignature, uploadKycImage, useSellerKyc, useSubmitKyc } from '../../queries/kyc';
 import { ApiError } from '../../services/api';
 import { SellerNavbar, Button, Input, ErrorState } from '../../components/ui';
@@ -34,8 +36,14 @@ function Panel({ icon, title, children }: { icon: React.ReactNode; title: string
   );
 }
 
+type Side = 'front' | 'back';
+
 function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) {
   const submit = useSubmitKyc();
+  const queryClient = useQueryClient();
+  // The photos already uploaded, by side. A refused submission creates no row, so sending again
+  // reuses them; choosing another photo (a different Blob) uploads that one instead.
+  const uploaded = useRef<Partial<Record<Side, { photo: Blob; publicId: string }>>>({});
   const [cnic, setCnic] = useState('');
   const [front, setFront] = useState<Blob | null>(null);
   const [back, setBack] = useState<Blob | null>(null);
@@ -59,6 +67,15 @@ function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) 
     return e;
   };
 
+  /** One signature per upload: a signature names one public id, and is never used twice. */
+  const uploadOnce = async (side: Side, photo: Blob): Promise<string> => {
+    const done = uploaded.current[side];
+    if (done?.photo === photo) return done.publicId;
+    const publicId = await uploadKycImage(await getKycUploadSignature(), photo);
+    uploaded.current[side] = { photo, publicId };
+    return publicId;
+  };
+
   const onSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     setFormError(null);
@@ -73,9 +90,8 @@ function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) 
       let frontId: string;
       let backId: string;
       try {
-        // One signature per photo: a signature names one upload, and is never used twice.
-        frontId = await uploadKycImage(await getKycUploadSignature(), front);
-        backId = await uploadKycImage(await getKycUploadSignature(), back);
+        frontId = await uploadOnce('front', front);
+        backId = await uploadOnce('back', back);
       } catch (error) {
         setFormError(error instanceof ApiError ? error.message : 'The photos could not be uploaded. Check your connection and try again.');
         return;
@@ -99,8 +115,13 @@ function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) 
       if (Object.keys(fromServer).length > 0) setErrors(fromServer);
       else setFormError(error.message);
       if (error.code === 'bad-image') {
+        uploaded.current = {};
         setFront(null);
         setBack(null);
+      }
+      // Documents sent meanwhile (another tab), or already approved: the page moves to that state.
+      if (error.code === 'kyc-pending' || error.code === 'kyc-approved') {
+        void queryClient.invalidateQueries({ queryKey: keys.kyc.status });
       }
     } finally {
       setSending(false);

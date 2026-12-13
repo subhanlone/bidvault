@@ -24,6 +24,27 @@ async function signInAsAdmin(page: Page) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
+/** Pauses selling for the seller (B5's revoke), as the fixture admin. */
+async function pauseSelling(request: APIRequestContext, email: string) {
+  const seller = await request.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+  const { data: who } = (await seller.json()) as { data: { user: { userId: string } } };
+  const admin = await request.post(`${API}/auth/login`, { data: ADMIN });
+  const { data: session } = (await admin.json()) as { data: { accessToken: string } };
+  const res = await request.post(`${API}/admin/users/${who.user.userId}/revoke-seller`, {
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+    data: { reason: 'Paused by the admin KYC browser spec.' },
+  });
+  expect(res.ok(), 'pause selling').toBeTruthy();
+}
+
+/** Opens the seller's approved verification in the admin screen. */
+async function openApproved(page: Page, email: string) {
+  await page.goto('/admin/seller-verification');
+  await page.getByLabel('Status').selectOption('APPROVED');
+  await page.getByLabel('Search by name or email').fill(email);
+  await page.getByRole('button', { name: new RegExp(email) }).click();
+}
+
 /** A new seller with an approved verification. */
 async function approvedSeller(request: APIRequestContext) {
   const email = `admin-kyc-${Date.now()}@test.local`;
@@ -42,9 +63,10 @@ async function approvedSeller(request: APIRequestContext) {
   return email;
 }
 
-test.describe.configure({ mode: 'serial' });
-
 test.describe('Seller verification (admin)', () => {
+  // The first test reads the seeded submission the second one rejects.
+  test.describe.configure({ mode: 'serial' });
+
   test('the queue shows the pending submission, marked First', async ({ page }) => {
     await signInAsAdmin(page);
     await page.getByRole('link', { name: 'Seller Verification' }).first().click();
@@ -97,5 +119,48 @@ test.describe('Seller verification (admin)', () => {
 
     await page.getByLabel('Status').selectOption('REVERIFY_REQUIRED');
     await expect(page.getByRole('button', { name: new RegExp(email) })).toBeVisible();
+  });
+});
+
+test.describe('Seller verification (admin), details', () => {
+  test('a paused seller\'s approved documents offer no "Ask for new documents"', async ({ page, request }) => {
+    const email = await approvedSeller(request);
+    await pauseSelling(request, email);
+    await signInAsAdmin(page);
+    await openApproved(page, email);
+
+    await expect(page.getByText('Selling paused')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ask for new documents' })).toHaveCount(0);
+  });
+
+  test('the decision dialog stays open while its request runs', async ({ page, request }) => {
+    const email = await approvedSeller(request);
+    await signInAsAdmin(page);
+    await openApproved(page, email);
+    await page.route('**/request-reverification', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await route.continue();
+    });
+
+    await page.getByRole('button', { name: 'Ask for new documents' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Reason').selectOption({ label: 'CNIC expired' });
+    await dialog.getByRole('button', { name: 'Ask for new documents' }).click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeHidden({ timeout: 10_000 });
+  });
+
+  test('on a phone, choosing a submission brings its detail into view', async ({ page, request }) => {
+    await approvedSeller(request);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInAsAdmin(page);
+    await page.goto('/admin/seller-verification');
+    await page.getByLabel('Status').selectOption('APPROVED');
+    const rows = page.locator('main li button');
+    await expect.poll(() => rows.count(), { message: 'a list long enough to push the detail down' }).toBeGreaterThan(3);
+
+    await rows.first().click();
+    await expect(page.getByRole('article').getByRole('heading', { level: 2 })).toBeInViewport();
   });
 });

@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Landmark } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useLocation } from 'react-router-dom';
+import { Clock, Landmark } from 'lucide-react';
+import { keys } from '../../queries/keys';
 import { useRequestBankChange, useSellerKyc } from '../../queries/kyc';
 import { ApiError } from '../../services/api';
 import { Button } from '../ui';
@@ -28,6 +30,7 @@ function AccountLine({ account }: { account: SellerBankAccountSummary }) {
 
 function ChangeForm({ banks, onDone }: { banks: string[]; onDone: () => void }) {
   const change = useRequestBankChange();
+  const queryClient = useQueryClient();
   const [value, setValue] = useState<BankValues>(EMPTY_BANK);
   const [errors, setErrors] = useState<Partial<Record<BankField, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -54,6 +57,10 @@ function ChangeForm({ banks, onDone }: { banks: string[]; onDone: () => void }) 
       }
       if (Object.keys(fromServer).length > 0) setErrors(fromServer);
       else setFormError(error.message);
+      // A change sent meanwhile, or the verification no longer approved: the card shows that state.
+      if (error.code === 'bank-change-pending' || error.code === 'not-approved') {
+        void queryClient.invalidateQueries({ queryKey: keys.kyc.status });
+      }
     }
   };
 
@@ -74,9 +81,18 @@ export default function PayoutBankCard() {
   const kyc = useSellerKyc();
   const [changing, setChanging] = useState(false);
   const status = kyc.data;
+  const cardRef = useRef<HTMLDivElement>(null);
+  const { hash } = useLocation();
+  const loaded = status !== undefined;
+
+  // A link to #payout (from the verification page) lands here once the card has its height: the
+  // browser's own jump happens before the data arrives, when the card is still short.
+  useEffect(() => {
+    if (loaded && hash === '#payout') cardRef.current?.scrollIntoView({ block: 'start' });
+  }, [loaded, hash]);
 
   return (
-    <div id="payout" className="bg-surface border border-border-light rounded-md overflow-hidden scroll-mt-20">
+    <div ref={cardRef} id="payout" className="bg-surface border border-border-light rounded-md overflow-hidden scroll-mt-20">
       <div className="px-5 py-4 border-b border-border-light">
         <h2 className="font-bold text-[14px] text-navy">Payout bank account</h2>
       </div>
@@ -93,8 +109,17 @@ export default function PayoutBankCard() {
         ) : (
           <>
             <div className="flex items-start gap-2">
-              <Landmark size={16} className="text-success-dark shrink-0 mt-0.5" aria-hidden="true" />
-              <AccountLine account={status.bank} />
+              {status.bank.status === 'APPROVED' ? (
+                <Landmark size={16} className="text-success-dark shrink-0 mt-0.5" aria-hidden="true" />
+              ) : (
+                <Clock size={16} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
+              )}
+              <div>
+                <AccountLine account={status.bank} />
+                {status.bank.status === 'PENDING' && (
+                  <p className="text-[12px] font-semibold text-warning mt-1">Waiting for review, with your identity documents</p>
+                )}
+              </div>
             </div>
             {status.pendingBank ? (
               <div role="status" className="mt-4 rounded-md border border-warning-border bg-warning-bg px-3 py-2.5">

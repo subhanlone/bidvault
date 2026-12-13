@@ -28,7 +28,12 @@ export default function KycDecisionModal({ title, subject, description, submitLa
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dialogRef = useDialog<HTMLDivElement>(true, onClose);
+  // While the decision is being sent the dialog stays: closing it would hide a failure, and the
+  // admin could take the decision for done.
+  const close = () => {
+    if (!loading) onClose();
+  };
+  const dialogRef = useDialog<HTMLDivElement>(true, close);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -45,7 +50,7 @@ export default function KycDecisionModal({ title, subject, description, submitLa
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={close}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -62,7 +67,8 @@ export default function KycDecisionModal({ title, subject, description, submitLa
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
+            disabled={loading}
             aria-label="Close"
             className="text-muted hover:text-navy transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
           >

@@ -22,6 +22,8 @@ if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(API)) {
 const ADMIN = { email: 'admin@test.local', password: 'test-password-123' };
 const PASSWORD = `Bv!${crypto.randomUUID()}x9`;
 const VALID_IBAN = 'PK36SCBL0000001123456702';
+// Two more IBANs that pass the mod-97 check, for payout account changes.
+const OTHER_IBANS = ['PK40MEZN0000001123456702', 'PK51UNIL0000001123456702'];
 const PAUSE_REASON = 'Buyers reported items that were not as described.';
 let n = 0;
 
@@ -257,5 +259,79 @@ test.describe('Seller verification', () => {
       const img = adminPage.getByRole('img', { name });
       await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(0);
     }
+  });
+
+  test('documents refused because others are already waiting move the page on to the waiting state', async ({ page, request }) => {
+    const { email } = await newAccount(request);
+    await signIn(page, email, PASSWORD);
+    await page.goto('/seller/verify');
+    await fillForm(page, VALID_IBAN);
+    // The same seller sends documents from another tab first.
+    const other = await page.context().newPage();
+    await sendDocuments(other, freshCnic());
+    await other.close();
+
+    await page.getByRole('button', { name: 'Submit for review' }).click();
+    await expect(page.getByRole('heading', { name: 'Verification pending' })).toBeVisible({ timeout: 30_000 });
+  });
+
+  test('sending again after a refused IBAN does not upload the photos again', async ({ page, request }) => {
+    const { email } = await newAccount(request);
+    await signIn(page, email, PASSWORD);
+    let uploads = 0;
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && req.url().startsWith('https://api.cloudinary.com/')) uploads++;
+    });
+    await page.goto('/seller/verify');
+    await fillForm(page, 'PK36SCBL0000001123456703');
+    await page.getByRole('button', { name: 'Submit for review' }).click();
+    await expect(page.getByLabel('IBAN')).toHaveAttribute('aria-invalid', 'true', { timeout: 30_000 });
+
+    await page.getByLabel('IBAN').fill(VALID_IBAN);
+    await page.getByRole('button', { name: 'Submit for review' }).click();
+    await expect(page.getByRole('heading', { name: 'Verification pending' })).toBeVisible({ timeout: 30_000 });
+    expect(uploads, 'photo uploads').toBe(2);
+  });
+
+  test('while the first documents wait, the payout account is shown as waiting, not approved', async ({ page, request }) => {
+    const { email } = await newAccount(request);
+    await signIn(page, email, PASSWORD);
+    await sendDocuments(page, freshCnic());
+
+    await page.goto('/seller/profile');
+    await expect(page.locator('#payout').getByText('Waiting for review')).toBeVisible();
+  });
+
+  test('"Manage your payout bank account" opens the profile at the payout card', async ({ page, request }) => {
+    const { email } = await newAccount(request);
+    approveKycFor(email);
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await signIn(page, email, PASSWORD);
+    await page.goto('/seller/verify');
+
+    await page.getByRole('link', { name: 'Manage your payout bank account' }).click();
+    await expect(page).toHaveURL(/\/seller\/profile#payout$/);
+    await expect(page.getByRole('heading', { name: 'Payout bank account' })).toBeInViewport();
+  });
+
+  test('a payout change refused because another is waiting shows the waiting one', async ({ page, request }) => {
+    const { email, token } = await newAccount(request);
+    approveKycFor(email);
+    await signIn(page, email, PASSWORD);
+    await page.goto('/seller/profile');
+    await page.getByRole('button', { name: 'Change payout account' }).click();
+    await page.getByLabel('Bank').selectOption('Meezan Bank Limited');
+    await page.getByLabel('Account title').fill('KYC Spec Seller');
+    await page.getByLabel('IBAN').fill(OTHER_IBANS[0]);
+    // Another change is sent first, from elsewhere.
+    const sent = await request.post(`${API}/seller/bank-account`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { bankName: 'United Bank Limited', accountTitle: 'KYC Spec Seller', iban: OTHER_IBANS[1] },
+    });
+    expect(sent.ok(), 'a change sent elsewhere').toBeTruthy();
+
+    await page.getByRole('button', { name: 'Send for review' }).click();
+    await expect(page.getByText('New account waiting for review')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send for review' })).toHaveCount(0);
   });
 });

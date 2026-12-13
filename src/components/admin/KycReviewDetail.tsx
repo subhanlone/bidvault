@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useApproveKyc, useKycDetail, useRejectKyc, useRequestReverification } from '../../queries/adminKyc';
 import { useToast } from '../../context/toast';
@@ -43,6 +43,14 @@ export default function KycReviewDetail({ id, onDecided }: Props) {
   const { showToast } = useToast();
   const [asking, setAsking] = useState<'reject' | 'reverify' | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loaded = detail.data !== undefined;
+
+  // Focus moves to the submission once it is shown; on a phone that also brings it into view below
+  // the queue.
+  useEffect(() => {
+    if (loaded) headingRef.current?.focus();
+  }, [loaded]);
 
   if (detail.isPending) return <LoadingStatus label="Loading the submission" />;
   if (detail.isError) {
@@ -68,7 +76,7 @@ export default function KycReviewDetail({ id, onDecided }: Props) {
     <article aria-labelledby="kyc-detail-name" className="bg-surface border border-border-light rounded-md p-4 sm:p-5 flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="kyc-detail-name" className="font-extrabold text-[17px] text-navy">{d.accountName}</h2>
+          <h2 id="kyc-detail-name" ref={headingRef} tabIndex={-1} className="font-extrabold text-[17px] text-navy focus:outline-none">{d.accountName}</h2>
           <p className="text-[12px] text-muted">{KYC_KIND_LABEL[d.kind]} · {KYC_STATUS_LABEL[d.status]}</p>
         </div>
         {d.paused && <Badge variant="warning">Selling paused</Badge>}
@@ -162,10 +170,15 @@ export default function KycReviewDetail({ id, onDecided }: Props) {
           <Button variant="success" onClick={onApprove} loading={approve.isPending}>Approve</Button>
         </div>
       )}
-      {d.status === 'APPROVED' && (
+      {d.status === 'APPROVED' && !d.paused && (
         <div className="flex flex-wrap gap-2 justify-end border-t border-border-light pt-4">
           <Button variant="outline" onClick={() => setAsking('reverify')}>Ask for new documents</Button>
         </div>
+      )}
+      {d.status === 'APPROVED' && d.paused && (
+        <p className="text-[12px] text-muted border-t border-border-light pt-4">
+          Selling is paused, so new documents cannot be asked for here; the seller can appeal with new documents.
+        </p>
       )}
 
       {asking && (

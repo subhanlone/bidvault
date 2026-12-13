@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApproveBank, useBankDetail, useRejectBank } from '../../queries/adminKyc';
 import { useToast } from '../../context/toast';
 import { Button, ErrorState } from '../ui';
@@ -37,6 +37,13 @@ export default function BankChangeReview({ id, onDecided }: { id: string; onDeci
   const reject = useRejectBank();
   const { showToast } = useToast();
   const [rejecting, setRejecting] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loaded = detail.data !== undefined;
+
+  // As for identity submissions: focus moves to the change once it is shown.
+  useEffect(() => {
+    if (loaded) headingRef.current?.focus();
+  }, [loaded]);
 
   if (detail.isPending) return <LoadingStatus label="Loading the payout account change" />;
   if (detail.isError) {
@@ -54,7 +61,7 @@ export default function BankChangeReview({ id, onDecided }: { id: string; onDeci
   return (
     <article aria-labelledby="bank-detail-name" className="bg-surface border border-border-light rounded-md p-4 sm:p-5 flex flex-col gap-5">
       <header>
-        <h2 id="bank-detail-name" className="font-extrabold text-[17px] text-navy">{d.accountName}</h2>
+        <h2 id="bank-detail-name" ref={headingRef} tabIndex={-1} className="font-extrabold text-[17px] text-navy focus:outline-none">{d.accountName}</h2>
         <p className="text-[12px] text-muted">Asked on {dateMedium(d.submittedAt)} · {BANK_STATUS_LABEL[d.status]}</p>
       </header>
 
