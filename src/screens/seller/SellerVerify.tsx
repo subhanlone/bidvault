@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BadgeCheck, Clock, Camera, ShieldAlert } from 'lucide-react';
+import { BadgeCheck, Clock, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../context/auth';
 import { getKycUploadSignature, uploadKycImage, useSellerKyc, useSubmitKyc } from '../../queries/kyc';
 import { ApiError } from '../../services/api';
 import { SellerNavbar, Button, Input, ErrorState } from '../../components/ui';
 import LoadingStatus from '../../components/ui/LoadingStatus';
-import CameraCapture from '../../components/seller/CameraCapture';
+import CnicPhotoPicker from '../../components/seller/CnicPhotoPicker';
 import BankAccountFields from '../../components/seller/BankAccountFields';
 import type { KycStatus } from '../../types/api';
 import { dateMedium } from '../../utils/format';
@@ -34,17 +34,6 @@ function Panel({ icon, title, children }: { icon: React.ReactNode; title: string
   );
 }
 
-function PhotoReady({ label, onRetake }: { label: string; onRetake: () => void }) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-border-light bg-surface-raised px-4 py-3">
-      <p className="flex items-center gap-2 text-sm font-semibold text-navy">
-        <BadgeCheck size={16} className="text-success" aria-hidden="true" /> {label}
-      </p>
-      <Button size="sm" variant="ghost" onClick={onRetake}>Retake</Button>
-    </div>
-  );
-}
-
 function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) {
   const submit = useSubmitKyc();
   const [cnic, setCnic] = useState('');
@@ -66,7 +55,7 @@ function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) 
   const validate = () => {
     const e: Partial<Record<Field, string>> = validateBank(bank);
     if (!CNIC_DIGITS.test(cnic.replace(/-/g, '').trim())) e.cnicNumber = 'Enter the 13 digits of your CNIC.';
-    if (!front || !back) e.photos = 'Take a photo of the front and the back of your CNIC.';
+    if (!front || !back) e.photos = 'Add a photo of the front and the back of your CNIC.';
     return e;
   };
 
@@ -172,16 +161,13 @@ function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) 
 
       <fieldset className="min-w-0 space-y-3">
         <legend className="text-[13px] font-semibold text-body">Photos of your CNIC</legend>
-        {front ? (
-          <PhotoReady label="Front photo ready" onRetake={() => setFront(null)} />
-        ) : (
-          <CameraCapture key="front" side="front" onCaptured={(jpeg) => { setFront(jpeg); clear('photos'); }} />
-        )}
-        {front && (back ? (
-          <PhotoReady label="Back photo ready" onRetake={() => setBack(null)} />
-        ) : (
-          <CameraCapture key="back" side="back" onCaptured={(jpeg) => { setBack(jpeg); clear('photos'); }} />
-        ))}
+        <p className="text-xs text-muted">
+          The whole card, in good light, with all four corners showing and the text easy to read. On a phone you can take the photo now.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <CnicPhotoPicker side="front" photo={front} onChange={(jpeg) => { setFront(jpeg); clear('photos'); }} />
+          <CnicPhotoPicker side="back" photo={back} onChange={(jpeg) => { setBack(jpeg); clear('photos'); }} />
+        </div>
         {errors.photos && <p role="alert" className="text-[12px] text-primary">{errors.photos}</p>}
       </fieldset>
 
@@ -198,15 +184,11 @@ function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) 
         <Button type="submit" loading={sending}>{appeal ? 'Send appeal' : 'Submit for review'}</Button>
       </div>
 
-      {/* About the photos: only where they are taken. */}
-      <div className="space-y-2 border-t border-border-light pt-4">
+      {/* About the photos: only where they are chosen. */}
+      <div className="border-t border-border-light pt-4">
         <p className="flex items-start gap-2 text-xs text-muted">
           <ShieldAlert size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
-          Photos are taken live with your camera and sent privately; only BidVault administrators can see them. They are kept for 5 years after your account ends, then deleted.
-        </p>
-        <p className="flex items-start gap-2 text-xs text-muted">
-          <Camera size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
-          On a computer without a camera, open this page on your phone.
+          Photos are sent privately; only BidVault administrators can see them. They are kept for 5 years after your account ends, then deleted.
         </p>
       </div>
     </form>

@@ -1,12 +1,18 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { API, approveKycFor, sellerTermsVersion } from './helpers/kyc';
 
 /**
- * Seller KYC (spec 6.4-6.6, 6.12): a seller verifies with CNIC photos taken live and a payout
+ * Seller KYC (spec 6.4-6.6, 6.12): a seller verifies with photos of their CNIC and a payout
  * account, and cannot list until an admin approves. Runs against a LOCAL backend on the *_test
- * database, in the `seller-kyc` project, whose Chromium has a fake camera. The photos go to the
+ * database, in the `seller-kyc` project. The photos (a made-up card, e2e/fixtures) go to the
  * development Cloudinary account's test folder, as private uploads.
  */
+
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+const CARD_PHOTO = path.join(FIXTURES, 'cnic-sample.jpg');
+const NOT_A_PHOTO = path.join(FIXTURES, 'not-an-image.txt');
 
 if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(API)) {
   throw new Error(`seller-kyc.spec.ts only runs against a local backend, not "${API}".`);
@@ -56,25 +62,19 @@ async function signIn(page: Page, email: string, password: string) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
-/** Takes one side's photo through the fake camera and keeps it. */
-async function takePhoto(page: Page) {
-  await page.getByRole('button', { name: 'Take photo' }).click();
-  await page.getByRole('button', { name: 'Use this photo' }).click();
-}
-
 async function fillForm(page: Page, iban: string) {
   await page.getByLabel('CNIC number').fill(freshCnic());
-  await takePhoto(page);
-  await expect(page.getByText('Front photo ready')).toBeVisible();
-  await takePhoto(page);
-  await expect(page.getByText('Back photo ready')).toBeVisible();
+  await page.getByLabel('Front of your CNIC').setInputFiles(CARD_PHOTO);
+  await expect(page.getByRole('img', { name: 'Front of your CNIC, as it will be sent' })).toBeVisible();
+  await page.getByLabel('Back of your CNIC').setInputFiles(CARD_PHOTO);
+  await expect(page.getByRole('img', { name: 'Back of your CNIC, as it will be sent' })).toBeVisible();
   await page.getByLabel('Bank').selectOption('Meezan Bank Limited');
   await page.getByLabel('Account title').fill('KYC Spec Seller');
   await page.getByLabel('IBAN').fill(iban);
 }
 
 test.describe('Seller verification', () => {
-  test('a new seller enrols, verifies with live photos and waits for review; listing waits too', async ({ page, request }) => {
+  test('a new seller enrols, verifies with photos of the CNIC and waits for review; listing waits too', async ({ page, request }) => {
     const { email } = await newAccount(request, false);
     await signIn(page, email, PASSWORD);
 
@@ -93,6 +93,16 @@ test.describe('Seller verification', () => {
 
     await page.goto('/seller/create-listing/step-1');
     await expect(page.getByRole('link', { name: 'Go to verification' })).toBeVisible();
+  });
+
+  test('a file that is not a photo is refused on the photo field, and nothing is sent', async ({ page, request }) => {
+    const { email } = await newAccount(request);
+    await signIn(page, email, PASSWORD);
+    await page.goto('/seller/verify');
+
+    await page.getByLabel('Front of your CNIC').setInputFiles(NOT_A_PHOTO);
+    await expect(page.getByText('Choose a JPG, PNG or WebP photo.')).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Front of your CNIC, as it will be sent' })).toHaveCount(0);
   });
 
   test('an IBAN that fails its check is shown on the IBAN field', async ({ page, request }) => {

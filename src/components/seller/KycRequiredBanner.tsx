@@ -13,7 +13,7 @@ type State = KycStatus['state'];
 const COPY: Record<Exclude<State, 'APPROVED'>, { title: string; body: string }> = {
   NOT_SUBMITTED: {
     title: 'Verify your identity to keep listing',
-    body: 'Take live photos of your CNIC and add a bank account in your name. An admin checks them before you can list. Sales you already made are not affected.',
+    body: 'Send photos of your CNIC and add a bank account in your name. An admin checks them before you can list. Sales you already made are not affected.',
   },
   PENDING: {
     title: 'Your identity documents are being reviewed',
