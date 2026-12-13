@@ -107,13 +107,10 @@ function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) 
     }
   };
 
-  const reason = appeal
-    ? null
-    : status.state === 'REJECTED'
-      ? reasonWithNote(status.rejectReason, status.rejectNote)
-      : status.state === 'REVERIFY_REQUIRED'
-        ? reasonWithNote(status.reverifyReason, status.reverifyNote)
-        : null;
+  // The server sets rejectReason only when the newest submission was rejected: a first submission,
+  // an appeal (the seller stays paused) or new documents after a request (the request still stands).
+  const rejected = reasonWithNote(status.rejectReason, status.rejectNote);
+  const askedFor = !appeal && status.state === 'REVERIFY_REQUIRED' ? reasonWithNote(status.reverifyReason, status.reverifyNote) : null;
   const title = appeal
     ? 'Appeal with new documents'
     : status.state === 'REVERIFY_REQUIRED'
@@ -139,10 +136,16 @@ function VerifyForm({ status, appeal }: { status: KycStatus; appeal: boolean }) 
           <p>{status.pauseReason}</p>
         </div>
       )}
-      {reason && (
+      {askedFor && (
         <div role="note" className="rounded-md border border-warning-border bg-warning-bg px-4 py-3 text-[13px] text-secondary">
-          <p className="font-bold text-navy">{status.state === 'REJECTED' ? 'Why your documents were not approved' : 'Why new documents are needed'}</p>
-          <p>{reason}</p>
+          <p className="font-bold text-navy">Why new documents are needed</p>
+          <p>{askedFor}</p>
+        </div>
+      )}
+      {rejected && (
+        <div role="note" className="rounded-md border border-warning-border bg-warning-bg px-4 py-3 text-[13px] text-secondary">
+          <p className="font-bold text-navy">Why your documents were not approved</p>
+          <p>{rejected}</p>
         </div>
       )}
 
@@ -202,6 +205,16 @@ function StatusView({ status }: { status: KycStatus }) {
         <Panel icon={<Clock size={24} className="text-warning" aria-hidden="true" />} title="Appeal under review">
           <p>We have your new documents. An admin will review your appeal, and we will tell you the result.</p>
           {status.submittedAt && <p>Sent on {dateMedium(status.submittedAt)}.</p>}
+        </Panel>
+      );
+    }
+    // Documents sent before the pause (a first submission or new documents an admin asked for) are
+    // still waiting: the server takes one submission at a time, so the appeal comes after their review.
+    if (status.state === 'PENDING' || status.underReview) {
+      return (
+        <Panel icon={<Clock size={24} className="text-warning" aria-hidden="true" />} title="Documents under review">
+          <p>Selling is paused on your account. Documents you sent earlier are still waiting for an admin; once they have been reviewed you can appeal the pause here.</p>
+          {status.pauseReason && <p>Why selling was paused: {status.pauseReason}</p>}
         </Panel>
       );
     }

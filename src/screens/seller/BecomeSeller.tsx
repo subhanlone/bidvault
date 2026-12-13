@@ -25,9 +25,9 @@ const BIO_MAX = 280;
 type Field = 'city' | 'province' | 'phone' | 'bio' | 'terms';
 
 /**
- * Turning a buying account into a selling one. Instant: there is no approval step; the safeguards
- * are the terms accepted here and the details given. What is asked for is only what the public
- * pages and fulfilment use (no ID number, no bank).
+ * Turning a buying account into a selling one. Joining is instant; listing then waits for the
+ * identity check (seller KYC), which the seller is sent to next. What is asked for here is only what
+ * the public pages and fulfilment use; the CNIC and the bank account are asked for on that page.
  */
 export default function BecomeSeller() {
   const { user, logout, becomeSeller } = useAuth();
@@ -146,7 +146,7 @@ export default function BecomeSeller() {
         <header>
           <h1 className="text-2xl font-extrabold text-navy">Become a seller</h1>
           <p className="text-sm text-muted mt-1">
-            Sell with the account you already have. It takes a minute and there is nothing to wait for.
+            Sell with the account you already have. Next you send photos of your CNIC and a bank account in your name, and an admin checks your identity before you can list.
           </p>
         </header>
 

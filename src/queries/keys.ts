@@ -69,12 +69,12 @@ export const keys = {
     reports: (status: string) => ['admin', 'reports', status] as const,
     /** Seller KYC review (spec 6.8): everything under `kyc` is re-read after a decision. */
     kyc: {
-      all: ['admin', 'kyc'] as const,
+      queues: ['admin', 'kyc', 'queue'] as const,
       queue: (status: string, search: string) => ['admin', 'kyc', 'queue', { status, search }] as const,
       detail: (id: string) => ['admin', 'kyc', 'detail', id] as const,
     },
     bank: {
-      all: ['admin', 'bank'] as const,
+      queues: ['admin', 'bank', 'queue'] as const,
       queue: (status: string, search: string) => ['admin', 'bank', 'queue', { status, search }] as const,
       detail: (id: string) => ['admin', 'bank', 'detail', id] as const,
     },

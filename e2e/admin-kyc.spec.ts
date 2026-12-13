@@ -57,6 +57,12 @@ test.describe('Seller verification (admin)', () => {
   test('the detail shows both CNIC photos and the warnings, and Reject takes it off Pending', async ({ page }) => {
     await signInAsAdmin(page);
     await page.goto('/admin/seller-verification');
+    // The detail decrypts the CNIC and IBAN and is audited as a view: it is read once, when opened,
+    // and never again because of a decision taken on it.
+    let detailReads = 0;
+    page.on('request', (req) => {
+      if (req.method() === 'GET' && /\/admin\/seller-verifications\/[^/?]+$/.test(new URL(req.url()).pathname)) detailReads++;
+    });
     await page.getByRole('button', { name: new RegExp(PENDING_NAME) }).click();
 
     await expect(page.getByRole('img', { name: 'Front of the CNIC' })).toBeVisible();
@@ -69,6 +75,8 @@ test.describe('Seller verification (admin)', () => {
     await dialog.getByRole('button', { name: 'Reject' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('button', { name: new RegExp(PENDING_NAME) })).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    expect(detailReads, 'reads of the decrypted detail').toBe(1);
   });
 
   test('"Ask for new documents" on an approved seller moves them off Approved', async ({ page, request }) => {

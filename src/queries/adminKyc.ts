@@ -46,10 +46,14 @@ export function useKycDetail(id: string) {
   });
 }
 
-/** Every decision changes which queue a submission is in, so the whole identity side is re-read. */
+/**
+ * A decision changes which queue a submission is in, so the queues are re-read. The detail is not:
+ * reading it decrypts the CNIC and IBAN and is audited as a view, the screen closes it after the
+ * decision, and with gcTime 0 it leaves the cache as it closes.
+ */
 function useInvalidateKyc() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: keys.admin.kyc.all });
+  return () => qc.invalidateQueries({ queryKey: keys.admin.kyc.queues });
 }
 
 export function useApproveKyc() {
@@ -96,9 +100,10 @@ export function useBankDetail(id: string) {
   });
 }
 
+/** As for identity decisions: the queues are re-read, never the audited detail. */
 function useInvalidateBank() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: keys.admin.bank.all });
+  return () => qc.invalidateQueries({ queryKey: keys.admin.bank.queues });
 }
 
 export function useApproveBank() {

@@ -25,10 +25,48 @@ const VALID_IBAN = 'PK36SCBL0000001123456702';
 const PAUSE_REASON = 'Buyers reported items that were not as described.';
 let n = 0;
 
-async function login(request: APIRequestContext, email: string, password: string) {
+async function session(request: APIRequestContext, email: string, password: string) {
   const res = await request.post(`${API}/auth/login`, { data: { email, password } });
   expect(res.ok(), `login ${email}`).toBeTruthy();
-  return ((await res.json()) as { data: { accessToken: string } }).data.accessToken;
+  const { data } = (await res.json()) as { data: { accessToken: string; user: { userId: string } } };
+  return { token: data.accessToken, userId: data.user.userId };
+}
+
+async function login(request: APIRequestContext, email: string, password: string) {
+  return (await session(request, email, password)).token;
+}
+
+/** The fixture admin's Authorization header. */
+async function adminHeaders(request: APIRequestContext) {
+  return { Authorization: `Bearer ${await login(request, ADMIN.email, ADMIN.password)}` };
+}
+
+/** The id of the seller's one submission in the admin queue with this status. */
+async function submissionId(request: APIRequestContext, admin: Record<string, string>, status: string, email: string) {
+  const res = await request.get(`${API}/admin/seller-verifications?status=${status}&q=${encodeURIComponent(email)}`, { headers: admin });
+  expect(res.ok(), `queue ${status}`).toBeTruthy();
+  const { data } = (await res.json()) as { data: { items: Array<{ id: string }> } };
+  expect(data.items, `one ${status} submission for ${email}`).toHaveLength(1);
+  return data.items[0].id;
+}
+
+async function decide(request: APIRequestContext, admin: Record<string, string>, id: string, action: string, data?: object) {
+  const res = await request.post(`${API}/admin/seller-verifications/${id}/${action}`, { headers: admin, data });
+  expect(res.ok(), action).toBeTruthy();
+}
+
+async function pauseSelling(request: APIRequestContext, admin: Record<string, string>, email: string) {
+  const { userId } = await session(request, email, PASSWORD);
+  const res = await request.post(`${API}/admin/users/${userId}/revoke-seller`, { headers: admin, data: { reason: PAUSE_REASON } });
+  expect(res.ok(), 'pause selling').toBeTruthy();
+}
+
+/** Fills the form in the browser and sends it; resolves once the server has accepted it. */
+async function sendDocuments(page: Page, cnic: string, button: 'Submit for review' | 'Send appeal' = 'Submit for review') {
+  await page.goto('/seller/verify');
+  await fillForm(page, VALID_IBAN, cnic);
+  await page.getByRole('button', { name: button }).click();
+  await expect(page.getByRole('button', { name: button })).toHaveCount(0, { timeout: 30_000 });
 }
 
 /** A new, verified account; enrolled as a seller through the API unless `enrol` is false. */
@@ -62,8 +100,8 @@ async function signIn(page: Page, email: string, password: string) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
-async function fillForm(page: Page, iban: string) {
-  await page.getByLabel('CNIC number').fill(freshCnic());
+async function fillForm(page: Page, iban: string, cnic = freshCnic()) {
+  await page.getByLabel('CNIC number').fill(cnic);
   await page.getByLabel('Front of your CNIC').setInputFiles(CARD_PHOTO);
   await expect(page.getByRole('img', { name: 'Front of your CNIC, as it will be sent' })).toBeVisible();
   await page.getByLabel('Back of your CNIC').setInputFiles(CARD_PHOTO);
@@ -79,6 +117,7 @@ test.describe('Seller verification', () => {
     await signIn(page, email, PASSWORD);
 
     await page.goto('/become-a-seller');
+    await expect(page.getByText(/an admin checks your identity before you can list/)).toBeVisible();
     await page.getByLabel('City').fill('Lahore');
     await page.getByLabel('Province').selectOption('Punjab');
     await page.getByLabel(/I accept the seller terms/).check();
@@ -155,5 +194,68 @@ test.describe('Seller verification', () => {
     await signIn(page, email, PASSWORD);
     await page.goto(`/seller/listings/${listing.listingId}/edit`);
     await expect(page.getByRole('link', { name: 'Go to verification' })).toBeVisible();
+  });
+
+  test('a paused seller whose first documents are still waiting sees them under review, not the appeal form', async ({ page, request }) => {
+    const { email } = await newAccount(request);
+    await signIn(page, email, PASSWORD);
+    await sendDocuments(page, freshCnic());
+    await pauseSelling(request, await adminHeaders(request), email);
+
+    await page.goto('/seller/verify');
+    await expect(page.getByRole('heading', { name: 'Documents under review' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Appeal with new documents' })).toHaveCount(0);
+  });
+
+  test('a paused seller whose appeal was rejected sees why, beside the pause reason', async ({ page, request }) => {
+    const { email } = await newAccount(request);
+    const cnic = freshCnic();
+    await signIn(page, email, PASSWORD);
+    await sendDocuments(page, cnic);
+    const admin = await adminHeaders(request);
+    await decide(request, admin, await submissionId(request, admin, 'PENDING', email), 'approve');
+    await pauseSelling(request, admin, email);
+    await sendDocuments(page, cnic, 'Send appeal');
+    await decide(request, admin, await submissionId(request, admin, 'PENDING', email), 'reject', { reason: 'IMAGE_UNCLEAR' });
+
+    await page.goto('/seller/verify');
+    await expect(page.getByRole('heading', { name: 'Appeal with new documents' })).toBeVisible();
+    await expect(page.getByText(PAUSE_REASON)).toBeVisible();
+    await expect(page.getByText('Why your documents were not approved')).toBeVisible();
+    await expect(page.getByText('The CNIC photos were not clear enough to read.')).toBeVisible();
+  });
+
+  test('a seller whose new documents were rejected sees why, not only why they were asked for', async ({ page, request }) => {
+    const { email } = await newAccount(request);
+    const cnic = freshCnic();
+    await signIn(page, email, PASSWORD);
+    await sendDocuments(page, cnic);
+    const admin = await adminHeaders(request);
+    const first = await submissionId(request, admin, 'PENDING', email);
+    await decide(request, admin, first, 'approve');
+    await decide(request, admin, first, 'request-reverification', { reason: 'CNIC_EXPIRED' });
+    await sendDocuments(page, cnic);
+    await decide(request, admin, await submissionId(request, admin, 'PENDING', email), 'reject', { reason: 'IMAGE_UNCLEAR' });
+
+    await page.goto('/seller/verify');
+    await expect(page.getByRole('heading', { name: 'Send new identity documents' })).toBeVisible();
+    await expect(page.getByText('Why your documents were not approved')).toBeVisible();
+    await expect(page.getByText('The CNIC photos were not clear enough to read.')).toBeVisible();
+  });
+
+  test('the admin sees the photos the seller sent', async ({ page, browser, request }) => {
+    const { email } = await newAccount(request);
+    await signIn(page, email, PASSWORD);
+    await sendDocuments(page, freshCnic());
+
+    const adminPage = await (await browser.newContext()).newPage();
+    await signIn(adminPage, ADMIN.email, ADMIN.password);
+    await adminPage.goto('/admin/seller-verification');
+    await adminPage.getByLabel('Search by name or email').fill(email);
+    await adminPage.getByRole('button', { name: new RegExp(email) }).click();
+    for (const name of ['Front of the CNIC', 'Back of the CNIC']) {
+      const img = adminPage.getByRole('img', { name });
+      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(0);
+    }
   });
 });
