@@ -4,7 +4,7 @@ import { Gavel } from 'lucide-react';
 const SECTIONS = [
   {
     title: '1. Information We Collect',
-    body: `When you create an account on BidVault, we collect personal information including your full name and email address. If you become a seller we also collect the city and province you give (shown on your auctions as the item's location), an optional phone number (shown only to a buyer who has paid for your item), an optional short bio, and the time you confirmed that you are 18 or older and accepted the seller terms. When you pay for an item we collect the delivery address and phone number you enter, which are shared with that item's seller so they can ship it. We also collect usage data such as bids placed, listings created, auction participation history, and device/browser metadata for security and fraud prevention.`,
+    body: `When you create an account on BidVault, we collect personal information including your full name and email address. If you become a seller we also collect the city and province you give (shown on your auctions as the item's location), an optional phone number (shown only to a buyer who has paid for your item), an optional short bio, and the time you accepted the seller terms. To verify a seller's identity we also collect the seller's CNIC number, photos of the front and back of the CNIC, and the payout bank account (the bank, the account title and the IBAN); the CNIC number and the IBAN are stored encrypted. When you pay for an item we collect the delivery address and phone number you enter, which are shared with that item's seller so they can ship it. We also collect usage data such as bids placed, listings created, auction participation history, and device/browser metadata for security and fraud prevention.`,
   },
   {
     title: '2. How We Use Your Information',
@@ -24,7 +24,7 @@ const SECTIONS = [
   },
   {
     title: '6. Data Retention',
-    body: `Active account data is retained for as long as your account exists. If you delete your account, personal data is removed within 30 days except where retention is required by law. Bid and transaction records may be retained for up to 3 years for dispute resolution and audit purposes.`,
+    body: `Active account data is retained for as long as your account exists. If you delete your account, personal data is removed within 30 days except where retention is required by law, and except seller verification records (below). Bid and transaction records may be retained for up to 3 years for dispute resolution and audit purposes. Seller verification records (the CNIC number, the CNIC photos and the payout bank details) are kept for 5 years after the account ends and then deleted, and are seen only by BidVault administrators.`,
   },
   {
     title: '7. Your Rights',
@@ -62,7 +62,7 @@ export default function PrivacyPolicy() {
         <div className="mb-10">
           <p className="font-bold text-[12px] text-primary uppercase tracking-[1.5px] mb-2">Legal</p>
           <h1 className="font-extrabold text-[28px] sm:text-[36px] text-navy tracking-[-0.5px] mb-3">Privacy Policy</h1>
-          <p className="text-[14px] text-muted">Last updated: November 2026 · Effective for all BidVault users</p>
+          <p className="text-[14px] text-muted">Last updated: December 2026 · Effective for all BidVault users</p>
           <div className="mt-4 bg-bg border border-border-light rounded-md px-4 py-3">
             <p className="text-[13px] text-tertiary leading-[1.6]">
               BidVault ("we", "us", "our") is committed to protecting your privacy. This policy explains what information we collect, how we use it, and your rights regarding your personal data. By using BidVault, you agree to this policy.

@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { approveKycFor, sellerTermsVersion } from './helpers/kyc';
 
 /**
  * Edit & Resubmit and the reserve rule. Since backend PR #67 the server refuses a reserve that is not
@@ -37,9 +38,11 @@ async function sellerWithRejectedListing(request: APIRequestContext) {
   const auth = { Authorization: `Bearer ${token}` };
   const enrol = await request.post(`${API}/seller/enroll`, {
     headers: auth,
-    data: { acceptTerms: true, termsVersion: '2026-10', confirmAdult: true, city: 'Lahore', province: 'Punjab' },
+    data: { acceptTerms: true, termsVersion: await sellerTermsVersion(request), city: 'Lahore', province: 'Punjab' },
   });
   expect(enrol.ok(), 'enrol').toBeTruthy();
+  // Seller KYC: listing waits for an approved identity check.
+  approveKycFor(email);
 
   const listed = await request.post(`${API}/listings`, {
     headers: auth,

@@ -39,7 +39,6 @@ async function becomeSeller(page: Page) {
   await page.getByLabel('City').fill('Lahore');
   await page.getByLabel('Province').selectOption('Punjab');
   await page.getByLabel(/I accept the seller terms/i).check();
-  await page.getByLabel(/I am 18 or older/i).check();
   await page.getByRole('button', { name: 'Become a seller' }).click();
 }
 
@@ -114,11 +113,13 @@ test.describe('A new account', () => {
 });
 
 test.describe('Becoming a seller', () => {
-  test('works at once, with the same sign-in, and opens the seller side', async ({ page }) => {
+  test('works at once, with the same sign-in, and opens the seller side at identity verification', async ({ page }) => {
     await signIn(page);
     await page.goto('/become-a-seller');
     await becomeSeller(page);
-    await expect(page).toHaveURL(/seller\/dashboard/);
+    // Seller KYC: listing waits for an approved identity check, so the next step is verification.
+    await expect(page).toHaveURL(/seller\/verify$/);
+    await expect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Switch to buying' })).toBeVisible();
 
     // The screens a plain buyer was refused a minute ago now open, without signing in again.

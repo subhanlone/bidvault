@@ -7,8 +7,9 @@ interface Props {
   children: React.ReactNode;
   allowedRoles: UserRole[];
   /**
-   * B5: also let in someone whose selling an admin paused. Only for My Items: they still owe the
-   * buyers of the sales they made (shipping, disputes), and the server allows those by ownership.
+   * B5: also let in someone whose selling an admin paused. Only for My Items and its live monitor,
+   * where they still owe the buyers of the sales they made (shipping, disputes), and for
+   * /seller/verify, where they appeal with new documents (seller KYC).
    */
   allowPausedSeller?: boolean;
 }

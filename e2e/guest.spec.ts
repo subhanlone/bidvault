@@ -385,13 +385,15 @@ test.describe('Public text matches the product', () => {
     await expect(body).not.toContainText('selected account role');
     await expect(body).not.toContainText('bidvault.com');
     await expect(body).not.toContainText('May 2026');
-    await expect(body).toContainText('Last updated: November 2026');
+    await expect(body).toContainText('Last updated: December 2026');
     await expect(body).toContainText('city and province');
     await expect(body).toContainText('delivery address');
+    await expect(body).toContainText('CNIC number');
+    await expect(body).toContainText('kept for 5 years after the account ends');
     await expect(page.getByRole('link', { name: 'support@bidvault.tech' }).first()).toBeVisible();
   });
 
-  test('the terms describe instant selling, payment on BidVault and the real contact address', async ({ page }) => {
+  test('the terms describe seller verification, payment on BidVault and the real contact address', async ({ page }) => {
     await page.goto('/terms');
     await expect(page.getByRole('heading', { name: 'Terms of Service' })).toBeVisible();
     const body = page.locator('body');
@@ -399,7 +401,8 @@ test.describe('Public text matches the product', () => {
     await expect(body).not.toContainText('May 2026');
     await expect(body).not.toContainText('arrangements are made directly between');
     await expect(body).not.toContainText('before listing privileges are granted');
-    await expect(body).toContainText('Last updated: November 2026');
+    await expect(body).toContainText('passing identity verification');
+    await expect(body).toContainText('Last updated: December 2026');
     await expect(page.getByRole('link', { name: 'support@bidvault.tech' }).first()).toBeVisible();
   });
 });

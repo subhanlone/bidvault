@@ -4,7 +4,7 @@ import { ClipboardList, Camera, ChevronDown, Upload, Loader2, X, RefreshCw } fro
 import { useAuth } from '../../context/auth';
 import { useListing } from '../../context/listing';
 import { useToast } from '../../context/toast';
-import { api } from '../../services/api';
+import { api, ApiError } from '../../services/api';
 import { SellerNavbar, Button, Input, Textarea } from '../../components/ui';
 import StepProgress from '../../components/ui/StepProgress';
 import type { ItemCondition } from '../../types/api';
@@ -13,6 +13,9 @@ import { getCategoryFields, validateCategoryFields } from '../../config/category
 import { useSellerLimits } from '../../queries/sellerItems';
 import LimitNotice from '../../components/seller/LimitNotice';
 import { itemsFull } from '../../utils/sellerLimits';
+import { useSellerKyc } from '../../queries/kyc';
+import KycRequiredBanner from '../../components/seller/KycRequiredBanner';
+import { kycBlocksListing } from '../../utils/kyc';
 
 // Kept as a literal-typed array (not Object.keys(CATEGORY_FIELDS)) so a category typo fails the
 // build instead of rendering an <option> the server would reject.
@@ -54,6 +57,11 @@ export default function SellerCreateListingStep1() {
   const { draft, updateDraft } = useListing();
   // B5: checked when the wizard opens, so a seller at the item limit learns it before the form.
   const { data: limits } = useSellerLimits();
+  // Seller KYC: listing waits for an approved identity check. The server's 403 `kyc-required` on
+  // the photo upload shows the same banner, in case the status was not loaded or changed since.
+  const kyc = useSellerKyc();
+  const [kycRefused, setKycRefused] = useState(false);
+  const kycNeeded = kycRefused || kycBlocksListing(kyc.data);
   const atItemLimit = itemsFull(limits);
   const { showToast } = useToast();
   const [titleError, setTitleError] = useState('');
@@ -104,8 +112,13 @@ export default function SellerCreateListingStep1() {
       const data = await resp.json() as { secure_url: string };
       updateDraft({ imageUrl: data.secure_url });
       setUploadState('done');
-    } catch {
+    } catch (err) {
       setUploadState('error');
+      if (err instanceof ApiError && err.code === 'kyc-required') {
+        setKycRefused(true);
+        void kyc.refetch();
+        return;
+      }
       showToast({ type: 'error', title: 'Upload Failed', message: 'Could not upload image. Please try again.' });
     }
   };
@@ -160,6 +173,7 @@ export default function SellerCreateListingStep1() {
           </p>
         </div>
 
+        {kycNeeded && <KycRequiredBanner status={kyc.data} />}
         <LimitNotice limits={limits} />
 
         <StepProgress

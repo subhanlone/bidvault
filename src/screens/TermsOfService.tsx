@@ -16,7 +16,7 @@ const SECTIONS = [
   },
   {
     title: '4. Seller Responsibilities',
-    body: `Anyone can become a seller by accepting the seller terms; BidVault may later pause selling on an account that breaks these rules. Sellers must maintain accurate account information. All listings must accurately describe the item, including its condition. Sellers may not list prohibited items (counterfeit goods, stolen property, weapons, restricted items). Sellers are responsible for honoring transactions when a listing receives winning bids. BidVault may remove listings and ban sellers who violate these rules.`,
+    body: `Anyone can become a seller by accepting the seller terms and passing identity verification; BidVault may later pause selling on an account that breaks these rules. Sellers must maintain accurate account information. All listings must accurately describe the item, including its condition. Sellers may not list prohibited items (counterfeit goods, stolen property, weapons, restricted items). Sellers are responsible for honoring transactions when a listing receives winning bids. BidVault may remove listings and ban sellers who violate these rules.`,
   },
   {
     title: '5. Admin Review and Approval',
@@ -70,7 +70,7 @@ export default function TermsOfService() {
         <div className="mb-10">
           <p className="font-bold text-[12px] text-primary uppercase tracking-[1.5px] mb-2">Legal</p>
           <h1 className="font-extrabold text-[28px] sm:text-[36px] text-navy tracking-[-0.5px] mb-3">Terms of Service</h1>
-          <p className="text-[14px] text-muted">Last updated: November 2026 · Effective for all BidVault users</p>
+          <p className="text-[14px] text-muted">Last updated: December 2026 · Effective for all BidVault users</p>
           <div className="mt-4 bg-primary-surface border border-[rgba(208,2,27,0.2)] rounded-md px-4 py-3">
             <p className="text-[13px] text-secondary leading-[1.6]">
               <span className="font-bold">Please read these terms carefully.</span> By registering an account or using BidVault, you enter into a binding agreement with these Terms of Service. These terms define your rights and obligations as a platform user.

@@ -87,6 +87,19 @@ export default defineConfig({
       name: 'seller-edit-resubmit',
       testMatch: '**/seller-edit-resubmit.spec.ts',
     },
+    // Seller KYC: throwaway sellers verify by choosing photos of a made-up card (e2e/fixtures).
+    {
+      name: 'seller-kyc',
+      testMatch: '**/seller-kyc.spec.ts',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // The admin's Seller verification screen: signs in by itself (no saved session), as the
+    // backend tests' fixture admin, on the seeded local *_test database.
+    {
+      name: 'admin-kyc',
+      testMatch: '**/admin-kyc.spec.ts',
+      use: { ...devices['Desktop Chrome'] },
+    },
     {
       name: 'buyer',
       testMatch: '**/buyer.spec.ts',

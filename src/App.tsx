@@ -28,6 +28,7 @@ const AdminAnalytics = lazy(() => import('./screens/admin/AdminAnalytics'));
 const AdminTransactions = lazy(() => import('./screens/admin/AdminTransactions'));
 const AdminUsers = lazy(() => import('./screens/admin/AdminUsers'));
 const AdminReports = lazy(() => import('./screens/admin/AdminReports'));
+const AdminSellerVerification = lazy(() => import('./screens/admin/AdminSellerVerification'));
 const AdminSettings = lazy(() => import('./screens/admin/AdminSettings'));
 
 const SellerDashboard = lazy(() => import('./screens/seller/SellerDashboard'));
@@ -40,6 +41,7 @@ const SellerCreateListingStep3 = lazy(() => import('./screens/seller/SellerCreat
 const SellerListingSubmitted = lazy(() => import('./screens/seller/SellerListingSubmitted'));
 const SellerProfile = lazy(() => import('./screens/seller/SellerProfile'));
 const BecomeSeller = lazy(() => import('./screens/seller/BecomeSeller'));
+const SellerVerify = lazy(() => import('./screens/seller/SellerVerify'));
 
 // Open to anyone, signed in or not.
 const BrowseAuctions = lazy(() => import('./screens/public/BrowseAuctions'));
@@ -142,6 +144,11 @@ export default function App() {
                         <AdminUsers />
                       </ProtectedRoute>
                     } />
+                    <Route path="/admin/seller-verification" element={
+                      <ProtectedRoute allowedRoles={['ADMIN']}>
+                        <AdminSellerVerification />
+                      </ProtectedRoute>
+                    } />
                     <Route path="/admin/reports" element={
                       <ProtectedRoute allowedRoles={['ADMIN']}>
                         <AdminReports />
@@ -164,6 +171,12 @@ export default function App() {
                     <Route path="/seller/dashboard" element={
                       <ProtectedRoute allowedRoles={['SELLER']}>
                         <SellerDashboard />
+                      </ProtectedRoute>
+                    } />
+                    {/* Seller KYC: a paused seller appeals from here, so they are let in too. */}
+                    <Route path="/seller/verify" element={
+                      <ProtectedRoute allowedRoles={['SELLER']} allowPausedSeller>
+                        <SellerVerify />
                       </ProtectedRoute>
                     } />
                     <Route path="/seller/items" element={

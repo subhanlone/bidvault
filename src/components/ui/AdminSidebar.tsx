@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, ClipboardList, BarChart2, Radio, Receipt, Users, Settings, Flag, X, ChevronLeft, ChevronRight, LogOut, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, ClipboardList, ShieldCheck, BarChart2, Radio, Receipt, Users, Settings, Flag, X, ChevronLeft, ChevronRight, LogOut, type LucideIcon } from 'lucide-react';
 import BidVaultLogo from './BidVaultLogo';
 import { useAuth } from '../../context/auth';
 import { useActiveAuctions, useDrainedPages } from '../../queries/auctions';
@@ -16,6 +16,7 @@ const navItems: SidebarItem[] = [
   { label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard },
   { label: 'Live Auctions', to: '/admin/live-auctions', icon: Radio },
   { label: 'Listing Review', to: '/admin/listing-reviews', icon: ClipboardList },
+  { label: 'Seller Verification', to: '/admin/seller-verification', icon: ShieldCheck },
   { label: 'Analytics', to: '/admin/analytics', icon: BarChart2 },
   { label: 'Transactions', to: '/admin/transactions', icon: Receipt },
   { label: 'Reports', to: '/admin/reports', icon: Flag },

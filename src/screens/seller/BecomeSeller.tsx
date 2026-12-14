@@ -22,12 +22,12 @@ const PROVINCES = [
 
 const BIO_MAX = 280;
 
-type Field = 'city' | 'province' | 'phone' | 'bio' | 'terms' | 'adult';
+type Field = 'city' | 'province' | 'phone' | 'bio' | 'terms';
 
 /**
- * Turning a buying account into a selling one. Instant: there is no approval step; the safeguards
- * are the terms accepted here and the details given. What is asked for is only what the public
- * pages and fulfilment use (no ID number, no bank).
+ * Turning a buying account into a selling one. Joining is instant; listing then waits for the
+ * identity check (seller KYC), which the seller is sent to next. What is asked for here is only what
+ * the public pages and fulfilment use; the CNIC and the bank account are asked for on that page.
  */
 export default function BecomeSeller() {
   const { user, logout, becomeSeller } = useAuth();
@@ -45,13 +45,13 @@ export default function BecomeSeller() {
   const [phone, setPhone] = useState('');
   const [bio, setBio] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
-  const [confirmAdult, setConfirmAdult] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [submitting, setSubmitting] = useState(false);
+  // Set for the submit, so the redirect that follows the user update goes to verification.
+  const [enrolling, setEnrolling] = useState(false);
 
   const provinceId = useId();
   const termsId = useId();
-  const adultId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -61,9 +61,9 @@ export default function BecomeSeller() {
     return () => { cancelled = true; };
   }, [loadAttempt]);
 
-  // Someone who is already a seller has nothing to fill in. (This is also where the page lands
-  // after a successful submit, once the signed-in user is updated.)
-  if (user?.isSeller) return <Navigate to="/seller/dashboard" replace />;
+  // Someone who is already a seller has nothing to fill in. A successful submit lands here too, once
+  // the signed-in user is updated, and goes on to verify their identity (seller KYC).
+  if (user?.isSeller) return <Navigate to={enrolling ? '/seller/verify' : '/seller/dashboard'} replace />;
 
   // B5: an admin paused this account's selling. Enrolling again is refused by the server, and only an
   // admin can restore it, so the form is not offered; the sales already made are in My Items.
@@ -100,7 +100,6 @@ export default function BecomeSeller() {
     else if (trimmedCity.length < 2) e.city = 'City must be at least 2 characters';
     if (!province) e.province = 'Choose your province';
     if (!acceptTerms) e.terms = 'You must accept the seller terms';
-    if (!confirmAdult) e.adult = 'You must confirm you are 18 or older';
     return e;
   };
 
@@ -111,10 +110,10 @@ export default function BecomeSeller() {
     if (Object.keys(found).length > 0) { setErrors(found); return; }
 
     setSubmitting(true);
+    setEnrolling(true);
     const result = await becomeSeller({
       acceptTerms: true,
       termsVersion,
-      confirmAdult: true,
       city: city.trim(),
       province: province as (typeof PROVINCES)[number],
       ...(phone.trim() ? { phone: phone.trim() } : {}),
@@ -124,10 +123,11 @@ export default function BecomeSeller() {
 
     if (result.success) {
       writeMode(user, 'selling');
-      showToast({ type: 'success', title: 'You are now a seller', message: 'You can list your first item whenever you are ready.' });
-      navigate('/seller/dashboard', { replace: true });
+      showToast({ type: 'success', title: 'You are now a seller', message: 'Verify your identity next; you can list once an admin approves it.' });
+      navigate('/seller/verify', { replace: true });
       return;
     }
+    setEnrolling(false);
     // The server names the field it refused; show it there. Anything else is a toast.
     const named = result.details ?? {};
     const fromServer: Partial<Record<Field, string>> = {};
@@ -146,7 +146,7 @@ export default function BecomeSeller() {
         <header>
           <h1 className="text-2xl font-extrabold text-navy">Become a seller</h1>
           <p className="text-sm text-muted mt-1">
-            Sell with the account you already have. It takes a minute and there is nothing to wait for.
+            Sell with the account you already have. Next you send photos of your CNIC and a bank account in your name, and an admin checks your identity before you can list.
           </p>
         </header>
 
@@ -248,6 +248,7 @@ export default function BecomeSeller() {
               <div tabIndex={0} aria-label="Seller terms summary" className="max-h-40 overflow-y-auto px-4 py-2 text-[12.5px] text-tertiary leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md">
                 <ul className="list-disc pl-4 flex flex-col gap-1.5">
                   <li>You are 18 or older.</li>
+                  <li>You verify your identity (CNIC and a bank account in your name) and an admin approves it before you can list.</li>
                   <li>You hold one account per person, and every account of yours follows these terms.</li>
                   <li>You describe each item honestly and show photos of the actual item.</li>
                   <li>You do not bid on your own items or ask others to, to raise a price.</li>
@@ -272,20 +273,6 @@ export default function BecomeSeller() {
                   <label htmlFor={termsId} className="text-[13px] text-body cursor-pointer">I accept the seller terms (version {termsVersion})</label>
                 </div>
                 {errors.terms && <p id={`${termsId}-error`} role="alert" className="text-[12px] text-primary mt-1">{errors.terms}</p>}
-              </div>
-              <div>
-                <div className="flex gap-2.5 items-start">
-                  <input
-                    id={adultId}
-                    type="checkbox"
-                    checked={confirmAdult}
-                    onChange={e => { setConfirmAdult(e.target.checked); clear('adult'); }}
-                    aria-describedby={errors.adult ? `${adultId}-error` : undefined}
-                    className="mt-0.5 size-4 accent-primary cursor-pointer"
-                  />
-                  <label htmlFor={adultId} className="text-[13px] text-body cursor-pointer">I am 18 or older</label>
-                </div>
-                {errors.adult && <p id={`${adultId}-error`} role="alert" className="text-[12px] text-primary mt-1">{errors.adult}</p>}
               </div>
             </div>
 

@@ -14,6 +14,9 @@ import { getCategoryFields, validateCategoryFields } from '../../config/category
 import { useSellerLimits } from '../../queries/sellerItems';
 import LimitNotice from '../../components/seller/LimitNotice';
 import { itemsFull, valueOverMessage } from '../../utils/sellerLimits';
+import { useSellerKyc } from '../../queries/kyc';
+import KycRequiredBanner from '../../components/seller/KycRequiredBanner';
+import { kycBlocksListing } from '../../utils/kyc';
 
 const CATEGORIES: ListingCategory[] = [
   'Electronics & Gadgets', 'Vehicles', 'Clothing & Fashion',
@@ -68,6 +71,18 @@ export default function SellerEditListing() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Seller KYC: resubmitting waits for an approved identity check, like listing. The server's
+  // 403 `kyc-required` shows the banner too, in case the status was not loaded or changed since.
+  const kyc = useSellerKyc();
+  const [kycRefused, setKycRefused] = useState(false);
+  const kycNeeded = kycRefused || kycBlocksListing(kyc.data);
+
+  function onKycRefused(err: unknown): boolean {
+    if (!(err instanceof ApiError) || err.code !== 'kyc-required') return false;
+    setKycRefused(true);
+    void kyc.refetch();
+    return true;
+  }
   // B5: resubmitting uses the month again (the rejected listing stopped counting), so the same limit
   // as a new listing applies.
   const { data: sellerLimits } = useSellerLimits();
@@ -153,7 +168,8 @@ export default function SellerEditListing() {
       if (!resp.ok) throw new Error('upload failed');
       const data = await resp.json() as { secure_url: string };
       set('imageUrl', data.secure_url);
-    } catch {
+    } catch (err) {
+      if (onKycRefused(err)) return;
       showToast({ type: 'error', title: 'Upload Failed', message: 'Could not upload image. Please try again.' });
     } finally {
       setUploading(false);
@@ -212,6 +228,7 @@ export default function SellerEditListing() {
       showToast({ type: 'success', title: 'Resubmitted', message: 'Your listing has been resubmitted for review.' });
       navigate('/seller/items?tab=review');
     } catch (err: unknown) {
+      if (onKycRefused(err)) return;
       // The server names the field a refusal is about (a platform limit, or a rule such as the
       // reserve's): show each reason on its field, and the first in the toast, because the bare
       // error of a 400 is only "Validation error".
@@ -248,6 +265,7 @@ export default function SellerEditListing() {
         <h1 className="text-xl font-extrabold text-navy mb-1">Edit &amp; Resubmit</h1>
         <p className="text-sm text-muted mb-6">Fix what the admin flagged, then resubmit for another review.</p>
 
+        {kycNeeded && <KycRequiredBanner status={kyc.data} />}
         <LimitNotice limits={sellerLimits} startPrice={priceTyped} />
 
         {loading ? (

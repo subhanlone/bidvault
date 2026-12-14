@@ -52,6 +52,10 @@ export const keys = {
     /** GET /seller/items/summary — the tab badges. */
     summary: ['sellerItems', 'summary'] as const,
   },
+  kyc: {
+    /** GET /seller/kyc — the seller's own verification state, payout account and the bank list. */
+    status: ['kyc', 'status'] as const,
+  },
   admin: {
     /**
      * GET /admin/users: cursor-paginated and unbounded, so keyed per search term like
@@ -63,5 +67,16 @@ export const keys = {
     pendingListings: ['admin', 'pendingListings'] as const,
     /** GET /admin/reports?status= — one tab of the Reports queue (G5/F3). */
     reports: (status: string) => ['admin', 'reports', status] as const,
+    /** Seller KYC review (spec 6.8): everything under `kyc` is re-read after a decision. */
+    kyc: {
+      queues: ['admin', 'kyc', 'queue'] as const,
+      queue: (status: string, search: string) => ['admin', 'kyc', 'queue', { status, search }] as const,
+      detail: (id: string) => ['admin', 'kyc', 'detail', id] as const,
+    },
+    bank: {
+      queues: ['admin', 'bank', 'queue'] as const,
+      queue: (status: string, search: string) => ['admin', 'bank', 'queue', { status, search }] as const,
+      detail: (id: string) => ['admin', 'bank', 'detail', id] as const,
+    },
   },
 } as const;
