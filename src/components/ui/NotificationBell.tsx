@@ -8,7 +8,7 @@ import { readMode, type Mode } from '../../utils/account';
 
 // Best-effort landing page when a notification is clicked.
 // `mode` is the side of the app the person is on: one account can be both bidder and seller.
-function targetFor(n: AppNotification, mode: Mode): string | null {
+function targetFor(n: AppNotification, mode: Mode, isAdmin: boolean): string | null {
   switch (n.type) {
     case 'BID_OUTBID':
       return '/buyer/my-bids';
@@ -26,6 +26,12 @@ function targetFor(n: AppNotification, mode: Mode): string | null {
     // The item is live and has a new bid: its row is under Live.
     case 'BID_RECEIVED':
       return '/seller/items?tab=live';
+    // Goes to both parties: the seller's part is on their Earnings, the buyer's sale in My Wins.
+    case 'DEPOSIT_FORFEITED':
+      return mode === 'selling' ? '/seller/profile' : '/buyer/my-wins';
+    // The bidder is only told to wait; the admin has something to do.
+    case 'DEPOSIT_NEEDS_ADMIN':
+      return isAdmin ? '/admin/transactions' : null;
     default:
       return null;
   }
@@ -66,7 +72,7 @@ export default function NotificationBell({ iconClass = 'text-white/70 hover:text
 
   const handleClick = (n: AppNotification) => {
     if (!n.isRead) void markRead(n.id);
-    const to = targetFor(n, user ? readMode(user) : 'buying');
+    const to = targetFor(n, user ? readMode(user) : 'buying', user?.role === 'ADMIN');
     setOpen(false);
     if (to) navigate(to);
   };

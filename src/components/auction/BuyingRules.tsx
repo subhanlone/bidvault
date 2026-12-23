@@ -1,12 +1,17 @@
 import { usePublicSettings } from '../../queries/publicSettings';
-import { count, locatedIn } from '../../utils/format';
+import { count, locatedIn, pkr } from '../../utils/format';
 
 /**
  * The rules a bidder agrees to, in plain words, shown before they sign in. The payment and
  * confirmation windows are the admin's live settings; until they have loaded (or if they cannot be)
  * the rules are stated without figures rather than with a guess.
  */
-export default function BuyingRules({ city, province }: { city: string | null; province: string | null }) {
+export default function BuyingRules({ city, province, depositAmount }: {
+  city: string | null;
+  province: string | null;
+  /** What a bidder pays before the first bid; null when this auction asks for no deposit. */
+  depositAmount: number | null;
+}) {
   const { data: settings } = usePublicSettings();
   const place = locatedIn(city, province);
   const payment = settings
@@ -17,6 +22,12 @@ export default function BuyingRules({ city, province }: { city: string | null; p
     : 'The seller ships the item, and you confirm that it arrived.';
   const rows: { label: string; value: string }[] = [
     { label: 'Bids', value: 'Every bid is binding. If yours is the highest when the clock runs out, you buy the item.' },
+    ...(depositAmount !== null
+      ? [{
+          label: 'Deposit',
+          value: `You pay ${pkr(depositAmount)} on Safepay once, before your first bid on this auction, and cannot take it back while the auction runs. If you don't win, it is returned to you. If you win, it counts toward the price. If you win and don't pay in time, you lose it: 90% goes to the seller and 10% to BidVault.`,
+        }]
+      : []),
     { label: 'Payment', value: payment },
     { label: 'Delivery', value: delivery },
     ...(place ? [{ label: 'Located in', value: place }] : []),

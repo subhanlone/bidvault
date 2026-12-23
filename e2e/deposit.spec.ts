@@ -1,6 +1,6 @@
 import type { Server } from 'node:http';
 import { test, expect, type APIRequestContext, type Browser, type Page, type Route } from '@playwright/test';
-import type { Auction } from '../src/types/api';
+import type { Auction, StuckDepositReturn } from '../src/types/api';
 import { approveKycFor, sellerTermsVersion } from './helpers/kyc';
 import { startSafepayStub, STUB_PORT } from './helpers/safepay-stub';
 
@@ -61,9 +61,9 @@ async function signedInPage(browser: Browser, email: string): Promise<Page> {
   return page;
 }
 
-async function fillSignIn(page: Page, email: string) {
+async function fillSignIn(page: Page, email: string, password = PASSWORD) {
   await page.getByPlaceholder('you@email.com').fill(email);
-  await page.getByPlaceholder('Your password').fill(PASSWORD);
+  await page.getByPlaceholder('Your password').fill(password);
   await page.getByRole('button', { name: /sign in|log in/i }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }
@@ -356,6 +356,125 @@ test.describe('Coming back from Safepay', () => {
       await expect(member.getByText('No one bought this item. Any deposit paid for it goes back.')).toBeVisible();
     });
   }
+});
+
+test.describe('After the auction', () => {
+  test('the buying rules explain the deposit, only where there is one', async ({ page, request }) => {
+    await page.goto(`/auctions/${unpaid}`);
+    const rules = page.getByRole('region', { name: 'Buying on BidVault' });
+    await expect(rules).toContainText('You pay PKR 5,000 on Safepay once, before your first bid on this auction');
+    await expect(rules).toContainText('90% goes to the seller and 10% to BidVault');
+    await page.getByRole('link', { name: 'How deposits work' }).click();
+    await expect(rules.getByText('Deposit', { exact: true })).toBeInViewport();
+
+    const { data } = (await (await request.get(`${API}/auctions?status=ACTIVE&limit=50`)).json()) as { data: { items: Auction[] } };
+    await page.goto(`/auctions/${data.items.find((a) => a.depositAmount === null)!.auctionId}`);
+    await expect(rules).toBeVisible();
+    await expect(rules).not.toContainText(/deposit/i);
+  });
+
+  const RESULTS = [
+    {
+      name: 'won', reserveMet: true, isMine: true, deposit: { status: 'HELD' as const },
+      says: [/Deposit paid\s*PKR 5,000/, /Left to pay\s*PKR 16,000/],
+    },
+    {
+      name: 'lost', reserveMet: true, isMine: false, deposit: { status: 'RETURNING' as const, cardHint: 'Visa •••1005' },
+      says: ['Your deposit of PKR 5,000 is on its way back to your Visa •••1005.'],
+    },
+    {
+      name: 'under the reserve', reserveMet: false, isMine: true, deposit: { status: 'RETURNED' as const },
+      says: ['No payment is due', 'Your deposit of PKR 5,000 has gone back to the way you paid.'],
+    },
+  ];
+  for (const r of RESULTS) {
+    test(`the result page speaks of the deposit: ${r.name}`, async () => {
+      await withAuction(member, unpaid, () => ({
+        status: 'CLOSED', endTime: new Date(Date.now() - 60_000).toISOString(), currentBid: 21_000, bidCount: 1,
+        reserveMet: r.reserveMet, myDeposit: { amount: 5_000, ...r.deposit },
+      }));
+      await member.route(`**/api/v1/auctions/${unpaid}/bids*`, (route) => route.fulfill({ json: { success: true, data: {
+        items: [{ bidId: 'b1', auctionId: unpaid, isMine: r.isMine, buyerName: 'Spec Buyer', amount: 21_000, timestamp: new Date().toISOString() }],
+        nextCursor: null,
+      } } }));
+      await member.goto(`/buyer/auction-won/${unpaid}`);
+      for (const text of r.says) await expect(member.getByRole('main')).toContainText(text);
+      await expect(member.getByText(/nothing has been charged/)).toHaveCount(0);
+    });
+  }
+
+  test("a seller's earnings name a forfeited deposit and what BidVault kept", async () => {
+    // The same sale twice: the first winner did not pay, a later one did.
+    const entry = { transactionId: 'tx-9', auctionTitle: 'Canon AE-1 Camera', createdAt: new Date().toISOString() };
+    await sellerPage.route('**/api/v1/payments/earnings', (route) => route.fulfill({ json: { success: true, data: {
+      ledgerBalance: 25_500,
+      entries: [
+        { ...entry, kind: 'SALE', amount: 21_000, platformShare: 0 },
+        { ...entry, kind: 'FORFEITED_DEPOSIT', amount: 4_500, platformShare: 500 },
+      ],
+    } } }));
+    await sellerPage.goto('/seller/profile');
+    const forfeited = sellerPage.getByRole('link', { name: /Forfeited deposit/ });
+    await expect(forfeited).toContainText('PKR 4,500');
+    await expect(forfeited).toContainText('BidVault kept PKR 500');
+    await expect(sellerPage.getByText('+PKR 21,000')).toBeVisible();
+    await expect(sellerPage.getByText(/BidVault kept/)).toHaveCount(1);
+  });
+
+  test('an admin retries a stuck return, or marks it done by hand with a note', async ({ page }) => {
+    const stuck = (paymentId: string, auctionTitle: string): StuckDepositReturn => ({
+      paymentId, auctionId: 'a-1', auctionTitle, bidderName: 'Bilal Bidder', amount: 5_000, tracker: 'track_abc',
+      tries: 8, lastError: 'cannot refund tracker', createdAt: new Date().toISOString(),
+    });
+    let items = [stuck('p-1', 'Canon AE-1 Camera'), stuck('p-2', 'Nikon FM2')];
+    const calls: string[] = [];
+    await page.route('**/api/v1/admin/deposit-returns', (route) => route.fulfill({ json: { success: true, data: { items } } }));
+    await page.route('**/api/v1/admin/deposit-returns/*/*', (route) => {
+      const url = new URL(route.request().url());
+      const [paymentId, action] = url.pathname.split('/').slice(-2);
+      calls.push(`${action} ${paymentId} ${route.request().postData() ?? ''}`.trim());
+      items = items.filter((i) => i.paymentId !== paymentId);
+      return route.fulfill({ json: { success: true, data: { paymentId, status: action === 'retry' ? 'PENDING' : 'DONE' } } });
+    });
+    await page.goto('/login');
+    await fillSignIn(page, ADMIN.email, ADMIN.password);
+    await page.goto('/admin/transactions');
+    await page.getByRole('tab', { name: 'Deposit returns (2)' }).click();
+    const panel = page.getByRole('tabpanel');
+    await expect(panel).toContainText('Bilal Bidder');
+    await expect(panel).toContainText('PKR 5,000');
+    await expect(panel).toContainText('track_abc');
+    await expect(panel).toContainText('cannot refund tracker');
+
+    await page.getByRole('button', { name: 'Retry the return for Canon AE-1 Camera' }).click();
+    await expect(panel).not.toContainText('Canon AE-1 Camera');
+
+    await page.getByRole('button', { name: 'Mark the return for Nikon FM2 done by hand' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox').fill('Sent by bank transfer');
+    await dialog.getByRole('button', { name: 'Mark done' }).click();
+    await expect(panel).toContainText('No returns need you');
+    expect(calls).toEqual(['retry p-1', 'mark-done p-2 {"note":"Sent by bank transfer"}']);
+  });
+
+  test('a kept deposit\'s notification opens the sale it was for', async () => {
+    await member.route('**/api/v1/notifications', (route) => route.fulfill({ json: { success: true, data: [{
+      id: 'n-1', type: 'DEPOSIT_FORFEITED', title: 'Your deposit was kept', message: 'You did not pay in time.',
+      isRead: true, createdAt: new Date().toISOString(),
+    }] } }));
+    await member.goto('/browse');
+    await member.getByRole('button', { name: /^Notifications/ }).click();
+    await member.getByText('Your deposit was kept').click();
+    await expect(member).toHaveURL(/\/buyer\/my-wins$/);
+  });
+
+  test('the terms and the privacy policy cover the deposit', async ({ page }) => {
+    await page.goto('/terms');
+    await expect(page.getByRole('heading', { name: /Bidder Deposit$/ })).toBeVisible();
+    await expect(page.getByText(/90% of it goes to the seller and 10% to BidVault/)).toBeVisible();
+    await page.goto('/privacy');
+    await expect(page.getByText(/never receives or stores your card number/)).toBeVisible();
+  });
 });
 
 /** A number once it has stopped changing. */

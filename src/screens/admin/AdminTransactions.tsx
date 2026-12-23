@@ -6,22 +6,25 @@ import Button from '../../components/ui/Button';
 import ErrorState from '../../components/ui/ErrorState';
 import ReasonModal from '../../components/ui/ReasonModal';
 import Textarea from '../../components/ui/Textarea';
+import DepositReturns from '../../components/admin/DepositReturns';
 import { useDialog } from '../../hooks/useDialog';
 import { useNow } from '../../hooks/useNow';
 import { useTabKeys } from '../../hooks/useTabKeys';
 import { useToast } from '../../context/toast';
+import { useStuckDepositReturns } from '../../queries/admin';
 import { api } from '../../services/api';
 import type { AdminDispute } from '../../types/api';
 import type { AdminTransaction } from '../../types/openapi';
 import { dateMedium, dateTimeShort, pkrCompact } from '../../utils/format';
 import { paidWithText } from '../../utils/payment';
 
-type Tab = 'pending' | 'unshipped' | 'disputes';
-const TABS: Tab[] = ['pending', 'unshipped', 'disputes'];
+type Tab = 'pending' | 'unshipped' | 'disputes' | 'returns';
+const TABS: Tab[] = ['pending', 'unshipped', 'disputes', 'returns'];
 const TAB_SUBTITLE: Record<Tab, string> = {
   pending: 'Sales still awaiting payment',
   unshipped: 'Paid sales the seller has not shipped by their ship-by time',
   disputes: 'Buyer-reported problems awaiting review',
+  returns: 'Bidder deposits that could not be sent back by themselves',
 };
 
 interface PendingTransaction {
@@ -112,7 +115,7 @@ function VoidModal({ tx, onClose, onVoided }: {
         <p className="text-[13px] text-muted mb-4">
           <span className="font-semibold text-secondary">{tx.auctionTitle}</span> — {pkrCompact(tx.finalAmount)},
           winner <span className="font-semibold text-secondary">{tx.buyerName}</span>. This cannot be undone; the
-          buyer will no longer be able to pay for this sale.
+          buyer will no longer be able to pay for this sale. If they paid a deposit, it goes back to them.
         </p>
 
         <Textarea
@@ -259,6 +262,7 @@ export default function AdminTransactions() {
   const [loadingUnshipped, setLoadingUnshipped] = useState(true);
   const [unshippedError, setUnshippedError] = useState(false);
   const [refundingTx, setRefundingTx] = useState<AdminTransaction | null>(null);
+  const { data: stuckReturns = [] } = useStuckDepositReturns();
   const [voidingTx, setVoidingTx] = useState<PendingTransaction | null>(null);
   const [resolvingDispute, setResolvingDispute] = useState<AdminDispute | null>(null);
   const [checkingDispute, setCheckingDispute] = useState(false);
@@ -365,7 +369,7 @@ export default function AdminTransactions() {
             <NotificationBell iconClass="text-tertiary hover:text-navy" align="right" />
           </header>
 
-          <div role="tablist" aria-label="Transactions" onKeyDown={onTabKeys} className="flex items-center gap-1 px-4 sm:px-6 pt-4 border-b border-border-light bg-surface">
+          <div role="tablist" aria-label="Transactions" onKeyDown={onTabKeys} className="flex items-center gap-1 px-4 sm:px-6 pt-4 border-b border-border-light bg-surface overflow-x-auto">
             {TABS.map(t => (
               <button
                 key={t}
@@ -376,20 +380,24 @@ export default function AdminTransactions() {
                 aria-controls="transactions-panel"
                 tabIndex={tab === t ? 0 : -1}
                 onClick={() => setTab(t)}
-                className={`px-4 py-2.5 text-[13px] font-semibold border-b-2 transition-colors cursor-pointer
+                className={`px-4 py-2.5 text-[13px] font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer
                   ${tab === t ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-secondary'}`}
               >
                 {t === 'pending'
                   ? 'Awaiting Payment'
                   : t === 'unshipped'
                     ? `Not Shipped${!loadingUnshipped && !unshippedError && unshipped.length > 0 ? ` (${unshipped.length})` : ''}`
-                    : `Disputes${!loadingDisputes && !disputesError && disputes.length > 0 ? ` (${disputes.length})` : ''}`}
+                    : t === 'disputes'
+                      ? `Disputes${!loadingDisputes && !disputesError && disputes.length > 0 ? ` (${disputes.length})` : ''}`
+                      : `Deposit returns${stuckReturns.length > 0 ? ` (${stuckReturns.length})` : ''}`}
               </button>
             ))}
           </div>
 
           <div id="transactions-panel" role="tabpanel" aria-labelledby={`transactions-tab-${tab}`} className="flex-1 overflow-auto p-4 sm:p-6">
-            {loading ? (
+            {tab === 'returns' ? (
+              <DepositReturns />
+            ) : loading ? (
               <div className="bg-surface border border-border-light rounded-md p-10 text-center text-[13px] text-muted">Loading…</div>
             ) : tab === 'pending' && transactionsError ? (
               <ErrorState title="Could not load the transactions" onRetry={fetchTransactions} />

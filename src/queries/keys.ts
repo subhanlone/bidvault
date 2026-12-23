@@ -67,6 +67,8 @@ export const keys = {
     pendingListings: ['admin', 'pendingListings'] as const,
     /** GET /admin/reports?status= — one tab of the Reports queue (G5/F3). */
     reports: (status: string) => ['admin', 'reports', status] as const,
+    /** GET /admin/deposit-returns: the deposit payments an admin has to send back. */
+    depositReturns: ['admin', 'depositReturns'] as const,
     /** Seller KYC review (spec 6.8): everything under `kyc` is re-read after a decision. */
     kyc: {
       queues: ['admin', 'kyc', 'queue'] as const,

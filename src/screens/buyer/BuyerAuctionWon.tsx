@@ -7,6 +7,7 @@ import Button from '../../components/ui/Button';
 import { api } from '../../services/api';
 import { useAuctionDetail, useBids } from '../../queries/auctions';
 import { pkr } from '../../utils/format';
+import { endedDepositText } from '../../utils/deposit';
 import { useTimer } from '../../hooks/useTimer';
 import type { Auction, PublicBid } from '../../types/api';
 
@@ -136,6 +137,10 @@ function Outcome({ auction, won, reserveNotMet }: OutcomeProps) {
   const title = auction.title;
   const imageUrl = auction.imageUrl;
   const finalBid = auction.currentBid;
+  const deposit = auction.myDeposit;
+  const depositText = deposit ? endedDepositText(deposit) : null;
+  // Paid and not lost: it counts toward the price the winner owes.
+  const covered = deposit && (deposit.status === 'HELD' || deposit.status === 'APPLIED') ? deposit.amount : 0;
 
   return (
     <div className="min-h-screen bg-bg">
@@ -170,6 +175,9 @@ function Outcome({ auction, won, reserveNotMet }: OutcomeProps) {
               <div className="flex flex-col gap-3">
                 {[
                   { label: 'Winning bid', value: pkr(finalBid), highlight: true },
+                  ...(covered > 0
+                    ? [{ label: 'Deposit paid', value: pkr(covered) }, { label: 'Left to pay', value: pkr(finalBid - covered), highlight: true }]
+                    : []),
                   { label: 'Status', value: confirming ? 'Confirming…' : 'Auction Closed' },
                   { label: 'Next step', value: 'Complete payment in My Wins' },
                 ].map(d => (
@@ -235,7 +243,8 @@ function Outcome({ auction, won, reserveNotMet }: OutcomeProps) {
               Your highest bid: {pkr(finalBid)}
             </p>
             <p className="text-[13px] text-muted text-center max-w-[380px] mb-8">
-              <span className="font-bold text-secondary">No payment is due</span> and nothing has been charged.
+              <span className="font-bold text-secondary">No payment is due</span>
+              {depositText ? `. ${depositText}` : ' and nothing has been charged.'}
             </p>
             <div className="flex flex-col sm:flex-row gap-3">
               <Button variant="outline" className="rounded-sm" onClick={() => navigate('/buyer/my-bids')}>
@@ -255,9 +264,10 @@ function Outcome({ auction, won, reserveNotMet }: OutcomeProps) {
             <p className="text-[13px] sm:text-[14px] text-muted text-center max-w-[380px] mb-4">
               The auction for <span className="font-bold text-secondary">{title}</span> has ended. You didn't win this time.
             </p>
-            <p className="font-bold text-[16px] sm:text-[18px] text-warning mb-8">
+            <p className={`font-bold text-[16px] sm:text-[18px] text-warning ${depositText ? 'mb-2' : 'mb-8'}`}>
               Final price: {pkr(finalBid)}
             </p>
+            {depositText && <p className="text-[13px] text-muted text-center max-w-[380px] mb-8">{depositText}</p>}
             <div className="flex flex-col sm:flex-row gap-3">
               <Button
                 variant="outline"

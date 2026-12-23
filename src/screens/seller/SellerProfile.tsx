@@ -8,7 +8,7 @@ import LoadingStatus from '../../components/ui/LoadingStatus';
 import PayoutBankCard from '../../components/seller/PayoutBankCard';
 import { api } from '../../services/api';
 import { fetchAllMyListings } from '../../services/myListings';
-import type { Listing } from '../../types/api';
+import type { Earnings, Listing } from '../../types/api';
 import { dateShort, monthYear, pkr } from '../../utils/format';
 import { listingBadge } from '../../utils/listingStatus';
 
@@ -28,10 +28,7 @@ export default function SellerProfile() {
   const { user, logout, changePassword } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const [earnings, setEarnings] = useState<{
-    ledgerBalance: number;
-    entries: { transactionId: string; auctionTitle: string; amount: number; createdAt: string }[];
-  } | null>(null);
+  const [earnings, setEarnings] = useState<Earnings | null>(null);
 
   const [showPwForm, setShowPwForm] = useState(false);
   const [currentPw, setCurrentPw] = useState('');
@@ -280,13 +277,17 @@ export default function SellerProfile() {
                     <div className="flex flex-col divide-y divide-bg -mx-1">
                       {earnings.entries.slice(0, 5).map(e => (
                         <Link
-                          key={e.transactionId}
+                          // One sale can pay twice: a deposit kept, then a later buyer.
+                          key={`${e.transactionId}-${e.kind}-${e.createdAt}`}
                           to={`/transactions/${e.transactionId}/invoice`}
                           className="flex items-center justify-between gap-3 px-1 py-2.5 hover:bg-bg rounded-sm transition-colors"
                         >
                           <div className="min-w-0">
                             <p className="text-[12px] font-semibold text-secondary truncate">{e.auctionTitle}</p>
                             <p className="text-[11px] text-placeholder flex items-center gap-1"><Receipt size={10} /> {dateShort(e.createdAt)}</p>
+                            {e.kind === 'FORFEITED_DEPOSIT' && (
+                              <p className="text-[11px] text-muted">Forfeited deposit · BidVault kept {pkr(e.platformShare)}</p>
+                            )}
                           </div>
                           <span className="font-bold text-[13px] text-success-dark shrink-0">+{pkr(e.amount)}</span>
                         </Link>

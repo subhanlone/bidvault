@@ -281,7 +281,7 @@ export default function AuctionPage() {
             ))}
           </div>
 
-          <BuyingRules city={auction.sellerCity} province={auction.sellerProvince} />
+          <BuyingRules city={auction.sellerCity} province={auction.sellerProvince} depositAmount={auction.depositAmount} />
 
           <BidHistory key={auction.auctionId} auctionId={auction.auctionId} bidCount={auction.bidCount} viewer={viewer} />
         </div>
