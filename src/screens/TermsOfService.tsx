@@ -16,7 +16,7 @@ const SECTIONS = [
   },
   {
     title: '4. Bidder Deposit',
-    body: `Some auctions ask for a deposit before you can bid. The auction page shows the amount, which is never more than half of the starting price. You pay it once per auction, through Safepay, and you cannot take it back while the auction is running. If you do not win, or the item is not sold, or the auction is cancelled, the deposit is returned to the way you paid it. If you win, it counts toward the price and you pay the rest. If you win and do not pay the rest by the payment deadline, you lose the deposit: 90% of it goes to the seller and 10% to BidVault. If your account is suspended when the deadline passes, or BidVault cancels the sale, the deposit is returned. If a sale you paid for is refunded, the deposit is refunded with it.`,
+    body: `Some auctions ask for a deposit before you can bid. The auction page shows the amount, which is never more than half of the starting price. You pay it once per auction, through Safepay, and you cannot take it back while the auction is running. If you do not win, or the item is not sold, or the auction is cancelled, the deposit is returned to you. If you win, it counts toward the price and you pay the rest. If you win and do not pay the rest by the payment deadline, you lose the deposit: 90% of it goes to the seller and 10% to BidVault. If your account is suspended when the deadline passes, or BidVault cancels the sale, the deposit is returned. If a sale you paid for is refunded, the deposit is refunded with it.`,
   },
   {
     title: '5. Seller Responsibilities',
