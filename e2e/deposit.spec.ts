@@ -1,6 +1,6 @@
 import type { Server } from 'node:http';
 import { test, expect, type APIRequestContext, type Browser, type Page, type Route } from '@playwright/test';
-import type { Auction, StuckDepositReturn } from '../src/types/api';
+import type { Auction, StuckDepositReturn, WonTransaction } from '../src/types/api';
 import { approveKycFor, sellerTermsVersion } from './helpers/kyc';
 import { startSafepayStub, STUB_PORT } from './helpers/safepay-stub';
 
@@ -342,9 +342,30 @@ test.describe('Coming back from Safepay', () => {
     expect(asked.length).toBeGreaterThan(0);
   });
 
+  test('"not charged" is said only once the server has checked: a payment already made is shown as paid', async () => {
+    const id = unpaid;
+    let status: 'PENDING' | 'HELD' = 'PENDING';
+    await withAuction(member, id, () => ({ myDeposit: { amount: 5_000, status } }));
+    const calls = await stubConfirm(() => { status = 'HELD'; return { status }; });
+    await member.goto(`/auctions/${id}?deposit=cancelled?tracker=track_x`);
+    await expect(member.getByText('Deposit paid: PKR 5,000')).toBeVisible();
+    await expect(member.getByText(/You have not been charged/)).toHaveCount(0);
+    await expect(member).toHaveURL(new RegExp(`/auctions/${id}$`));
+    expect(calls.count).toBeGreaterThan(0);
+  });
+
+  test('when the server cannot check a cancelled payment, the page claims nothing', async () => {
+    const calls = await stubConfirm(() => 'down');
+    await member.goto(`/auctions/${unpaid}?deposit=cancelled`);
+    await expect(member).toHaveURL(new RegExp(`/auctions/${unpaid}$`));
+    await expect(member.getByRole('button', { name: PAY })).toBeEnabled();
+    await expect(member.getByText(/You have not been charged/)).toHaveCount(0);
+    expect(calls.count).toBeGreaterThan(0);
+  });
+
   const ENDED = [
     { status: 'RETURNING', cardHint: 'Visa •••1005', says: 'Your deposit of PKR 5,000 is on its way back to your Visa •••1005.' },
-    { status: 'RETURNED', says: 'Your deposit of PKR 5,000 has gone back to the way you paid.' },
+    { status: 'RETURNED', cardHint: 'Visa •••1005', says: 'Your deposit of PKR 5,000 has been returned.' },
     { status: 'FORFEITED', says: 'Your deposit of PKR 5,000 was kept, because the item was not paid for in time.' },
   ] as const;
   for (const { says, ...myDeposit } of ENDED) {
@@ -384,7 +405,7 @@ test.describe('After the auction', () => {
     },
     {
       name: 'under the reserve', reserveMet: false, isMine: true, deposit: { status: 'RETURNED' as const },
-      says: ['No payment is due', 'Your deposit of PKR 5,000 has gone back to the way you paid.'],
+      says: ['No payment is due', 'Your deposit of PKR 5,000 has been returned.'],
     },
   ];
   for (const r of RESULTS) {
@@ -400,6 +421,32 @@ test.describe('After the auction', () => {
       await member.goto(`/buyer/auction-won/${unpaid}`);
       for (const text of r.says) await expect(member.getByRole('main')).toContainText(text);
       await expect(member.getByText(/nothing has been charged/)).toHaveCount(0);
+    });
+  }
+
+  for (const [status, says, never] of [
+    ['PENDING', /Left to pay\s*PKR 16,000/, /Payment\s*Paid/],
+    ['COMPLETED', /Payment\s*Paid/, /Left to pay|Complete payment/i],
+    ['VOIDED', /Payment\s*Cancelled/, /Left to pay|Complete payment/i],
+  ] as const) {
+    test(`the winner's result page follows the sale: ${status}`, async () => {
+      await withAuction(member, unpaid, () => ({
+        status: 'CLOSED', endTime: new Date(Date.now() - 60_000).toISOString(), currentBid: 21_000, bidCount: 1,
+        reserveMet: true, myDeposit: { amount: 5_000, status: 'APPLIED' },
+      }));
+      await member.route(`**/api/v1/auctions/${unpaid}/bids*`, (route) => route.fulfill({ json: { success: true, data: {
+        items: [{ bidId: 'b1', auctionId: unpaid, isMine: true, buyerName: 'Spec Buyer', amount: 21_000, timestamp: new Date().toISOString() }],
+        nextCursor: null,
+      } } }));
+      const sale: WonTransaction = {
+        transactionId: 'tx-1', auctionId: unpaid, auctionTitle: 'Canon AE-1 Camera', auctionEmoji: '', auctionImageUrl: '', sellerName: 'Spec Seller',
+        finalAmount: 21_000, depositApplied: 5_000, amountDue: 16_000, status, createdAt: new Date().toISOString(), reviewed: false,
+      };
+      await member.route('**/api/v1/payments/my-wins', (route) => route.fulfill({ json: { success: true, data: [sale] } }));
+      await member.goto(`/buyer/auction-won/${unpaid}`);
+      const main = member.getByRole('main');
+      await expect(main).toContainText(says);
+      await expect(main).not.toContainText(never);
     });
   }
 
@@ -473,7 +520,7 @@ test.describe('After the auction', () => {
     await expect(page.getByRole('heading', { name: /Bidder Deposit$/ })).toBeVisible();
     await expect(page.getByText(/90% of it goes to the seller and 10% to BidVault/)).toBeVisible();
     await page.goto('/privacy');
-    await expect(page.getByText(/never receives or stores your card number/)).toBeVisible();
+    await expect(page.getByText(/we keep only the type of card, its last four digits/)).toBeVisible();
   });
 });
 

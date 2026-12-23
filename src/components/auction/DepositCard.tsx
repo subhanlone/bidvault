@@ -81,7 +81,7 @@ function noticeLine({ deposit, back, isLive, hidesHeld }: Parameters<typeof Depo
   if (back === 'slow') {
     return { icon: Info, text: "Safepay has not confirmed yet. This page will update; you don't need to pay again.", paid: false };
   }
-  if (back === 'cancelled' && deposit?.status !== 'HELD') {
+  if (back === 'cancelled' && (!deposit || deposit.status === 'PENDING')) {
     return { icon: Info, text: 'Payment cancelled. You have not been charged.', paid: false };
   }
   if (back === 'late' && deposit?.status !== 'RETURNED') {

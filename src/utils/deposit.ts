@@ -13,7 +13,8 @@ export function endedDepositText(deposit: Deposit): string | null {
     case 'HELD': return `${sum} goes back ${way(deposit)}.`;
     case 'APPLIED': return `${sum} counts toward the price.`;
     case 'RETURNING': return `${sum} is on its way back ${way(deposit)}.`;
-    case 'RETURNED': return `${sum} has gone back ${way(deposit)}.`;
+    // No destination: an admin may have returned it by hand, another way than it was paid.
+    case 'RETURNED': return `${sum} has been returned.`;
     case 'FORFEITED': return `${sum} was kept, because the item was not paid for in time.`;
   }
 }

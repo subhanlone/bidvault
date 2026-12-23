@@ -9,7 +9,12 @@ import { useAuctionDetail, useBids } from '../../queries/auctions';
 import { pkr } from '../../utils/format';
 import { endedDepositText } from '../../utils/deposit';
 import { useTimer } from '../../hooks/useTimer';
-import type { Auction, PublicBid } from '../../types/api';
+import type { Auction, PublicBid, TransactionStatus, WonTransaction } from '../../types/api';
+
+/** Where the winner's sale stands once there is nothing left for them to pay. */
+const SETTLED_LABEL: Partial<Record<TransactionStatus, string>> = {
+  COMPLETED: 'Paid', SHIPPED: 'Paid', DELIVERED: 'Paid', DISPUTED: 'Paid', REFUNDED: 'Refunded', VOIDED: 'Cancelled',
+};
 
 const POLL_MS = 2_000;
 const TIMEOUT_MS = 60_000;
@@ -98,8 +103,8 @@ function Outcome({ auction, won, reserveNotMet }: OutcomeProps) {
   // Navigating here is still right, since the reserve outcome is settled once bidding stops, but
   // nothing backs "won" with an AuctionTransaction until the worker runs, so poll for it rather
   // than assume it.
-  const [confirmed, setConfirmed] = useState(false);
-  const confirming = won && !confirmed;
+  const [sale, setSale] = useState<WonTransaction | null>(null);
+  const confirming = won && sale === null;
   const [confirmTimedOut, setConfirmTimedOut] = useState(false);
   const elapsedRef = useRef(0);
 
@@ -112,8 +117,9 @@ function Outcome({ auction, won, reserveNotMet }: OutcomeProps) {
       try {
         const wins = await api.get('/payments/my-wins');
         if (cancelled) return;
-        if (wins.some(w => w.auctionId === auctionId)) {
-          setConfirmed(true);
+        const mine = wins.find(w => w.auctionId === auctionId);
+        if (mine) {
+          setSale(mine);
           return;
         }
       } catch {
@@ -139,8 +145,9 @@ function Outcome({ auction, won, reserveNotMet }: OutcomeProps) {
   const finalBid = auction.currentBid;
   const deposit = auction.myDeposit;
   const depositText = deposit ? endedDepositText(deposit) : null;
-  // Paid and not lost: it counts toward the price the winner owes.
-  const covered = deposit && (deposit.status === 'HELD' || deposit.status === 'APPLIED') ? deposit.amount : 0;
+  const settled = sale ? SETTLED_LABEL[sale.status] : undefined;
+  // The sale knows what the deposit covered. Until the server has made it, a paid deposit will.
+  const covered = sale ? sale.depositApplied : deposit?.status === 'HELD' ? deposit.amount : 0;
 
   return (
     <div className="min-h-screen bg-bg">
@@ -175,11 +182,11 @@ function Outcome({ auction, won, reserveNotMet }: OutcomeProps) {
               <div className="flex flex-col gap-3">
                 {[
                   { label: 'Winning bid', value: pkr(finalBid), highlight: true },
-                  ...(covered > 0
+                  ...(covered > 0 && !settled
                     ? [{ label: 'Deposit paid', value: pkr(covered) }, { label: 'Left to pay', value: pkr(finalBid - covered), highlight: true }]
                     : []),
                   { label: 'Status', value: confirming ? 'Confirming…' : 'Auction Closed' },
-                  { label: 'Next step', value: 'Complete payment in My Wins' },
+                  settled ? { label: 'Payment', value: settled } : { label: 'Next step', value: 'Complete payment in My Wins' },
                 ].map(d => (
                   <div key={d.label} className="flex justify-between gap-4">
                     <span className="text-[13px] text-muted">{d.label}</span>
@@ -207,7 +214,7 @@ function Outcome({ auction, won, reserveNotMet }: OutcomeProps) {
                 loading={confirming && !confirmTimedOut}
                 onClick={() => navigate('/buyer/my-wins')}
               >
-                Complete Payment
+                {settled ? 'Open My Wins' : 'Complete Payment'}
               </Button>
               <div className="flex flex-col sm:flex-row gap-3">
                 <Button
