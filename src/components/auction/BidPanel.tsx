@@ -8,6 +8,7 @@ import { useToast } from '../../context/toast';
 import { useDialog } from '../../hooks/useDialog';
 import { useRegisterLink, useSignInLink } from '../../hooks/useSignInLink';
 import type { TimerState } from '../../hooks/useTimer';
+import DepositCard, { DepositTerms } from './DepositCard';
 import { usePlaceBid } from '../../queries/auctions';
 import { ApiError } from '../../services/api';
 import type { Auction, PublicBid, User } from '../../types/api';
@@ -128,6 +129,7 @@ export function GuestBidPanel({ auction }: { auction: Auction }) {
     <>
       <PriceCard auction={auction} />
       <div className="bg-surface border border-border-light rounded-md p-5 flex flex-col gap-3">
+        {auction.depositAmount !== null && <DepositTerms amount={auction.depositAmount} />}
         <Link
           {...signIn}
           className="w-full py-3 rounded-sm font-bold text-[14px] text-center bg-primary text-white hover:bg-primary-dark transition-colors no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
@@ -162,15 +164,17 @@ export function PendingBidPanel() {
 /**
  * The signed-in person's side: the price with what their bids mean, quick bids, a custom amount and
  * the confirmation. On their own auction a seller sees a notice instead, because the server refuses
- * a bid on your own item.
+ * a bid on your own item. An auction that needs a deposit shows that first, and the form once it is paid.
  */
 export default function MemberBidPanel({
-  auction, user, bids, isFinalCountdown,
+  auction, user, bids, isFinalCountdown, checkingDeposit,
 }: {
   auction: Auction;
   user: User;
   bids: PublicBid[];
   isFinalCountdown: boolean;
+  /** They are back from Safepay and the payment has not been confirmed yet. */
+  checkingDeposit: boolean;
 }) {
   const placeBid = usePlaceBid();
   const { showToast } = useToast();
@@ -269,6 +273,8 @@ export default function MemberBidPanel({
         setPendingBidAmount(null);
         setProblem({ kind: 'refused', message: err.message });
       } else {
+        // The deposit card takes the form's place: the dialog must not stay open over it.
+        if (err instanceof ApiError && err.code === 'deposit-required') setPendingBidAmount(null);
         showToast({ type: 'error', title: 'Bid Failed', message: err instanceof Error ? err.message : 'Could not place bid.' });
       }
     } finally {
@@ -302,6 +308,8 @@ export default function MemberBidPanel({
             </Link>
           )}
         </div>
+      ) : auction.depositAmount !== null && auction.myDeposit?.status !== 'HELD' ? (
+        <DepositCard key={auction.auctionId} auction={auction} amount={auction.depositAmount} waiting={checkingDeposit} />
       ) : (
         <div className="bg-surface border border-border-light rounded-md p-5">
           <p className="font-bold text-[13px] text-navy mb-3">

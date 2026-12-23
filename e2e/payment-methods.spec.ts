@@ -20,12 +20,12 @@ const EMAIL = `pay-${Date.now()}@test.local`;
 
 const PENDING = {
   transactionId: 'tx-pending-1', auctionId: 'a-1', auctionTitle: 'Sony WH-1000XM4 Headphones', auctionEmoji: '🎧',
-  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 30_000, status: 'PENDING',
+  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 30_000, depositApplied: 0, amountDue: 30_000, status: 'PENDING',
   createdAt: new Date().toISOString(), reviewed: false,
 } satisfies WonTransaction;
 const REFUNDED = {
   transactionId: 'tx-refunded-1', auctionId: 'a-2', auctionTitle: 'Kindle Paperwhite', auctionEmoji: '📚',
-  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 18_500, status: 'REFUNDED',
+  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 18_500, depositApplied: 0, amountDue: 18_500, status: 'REFUNDED',
   createdAt: new Date().toISOString(), reviewed: false,
   payment: { method: 'JAZZCASH', methodLabel: 'JazzCash', accountHint: '0300•••567' },
   refund: {
@@ -39,7 +39,7 @@ const REFUNDED = {
 // Refunded before the refund record existed: the server sends only the amount and payment reference.
 const LEGACY_REFUNDED = {
   transactionId: 'tx-legacy-1', auctionId: 'a-3', auctionTitle: 'Nokia 3310 Classic', auctionEmoji: '📱',
-  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 4_000, status: 'REFUNDED',
+  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 4_000, depositApplied: 0, amountDue: 4_000, status: 'REFUNDED',
   createdAt: new Date().toISOString(), reviewed: false,
   payment: { method: 'CARD', methodLabel: 'Card' },
   refund: { amount: 4_000, paymentReference: 'PAY-legacy0001' },

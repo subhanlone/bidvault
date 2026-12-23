@@ -71,6 +71,12 @@ export default defineConfig({
       name: 'payments',
       testMatch: '**/payment-methods.spec.ts',
     },
+    // The bidder deposit, against a Safepay stub the spec starts. The only project that needs the local
+    // backend started with made-up SAFEPAY_ settings (named at the top of the spec).
+    {
+      name: 'deposit',
+      testMatch: '**/deposit.spec.ts',
+    },
     // A visitor with no account: no saved sign-in. The few specs that sign in create their own
     // throwaway account on the local backend, like the account project.
     {

@@ -6,6 +6,7 @@
 
 export type {
   Auction,
+  Deposit,
   Listing,
   User,
   Bid,

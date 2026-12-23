@@ -138,6 +138,8 @@ export type Auction = {
   startPrice: number;
   currentBid: number;
   minIncrement: number;
+  depositAmount: number | null;
+  myDeposit?: Deposit;
   reserveMet: boolean | null;
   reservePrice?: number;
   bidCount: number;
@@ -273,12 +275,20 @@ export type DeleteAccountRequest = {
   password: string;
 };
 
+export type Deposit = {
+  amount: number;
+  status: "PENDING" | "HELD" | "APPLIED" | "RETURNING" | "RETURNED" | "FORFEITED";
+  cardHint?: string;
+};
+
 export type Earnings = {
   ledgerBalance: number;
   entries: {
     transactionId: string;
     auctionTitle: string;
+    kind: LedgerEntryKind;
     amount: number;
+    platformShare: number;
     createdAt: string;
   }[];
 };
@@ -337,6 +347,9 @@ export type Invoice = {
   sellerEmail: string;
   sellerPhone?: string;
   amount: number;
+  depositApplied: number;
+  amountDue: number;
+  paymentDueAt?: string;
   status: TransactionStatus;
   paymentReference?: string;
   deliveryAddress?: string;
@@ -445,6 +458,8 @@ export type KycUploadSignature = {
 
 export type KycVerificationStatus = "PENDING" | "APPROVED" | "REJECTED" | "REVERIFY_REQUIRED" | "SUPERSEDED" | "ENDED";
 
+export type LedgerEntryKind = "SALE" | "FORFEITED_DEPOSIT";
+
 export type Listing = {
   listingId: string;
   listingCode: string;
@@ -498,6 +513,10 @@ export type LowerReserveRequest = {
   reservePrice: number;
 };
 
+export type MarkDepositReturnDoneRequest = {
+  note: string;
+};
+
 export type Message = {
   message: string;
 };
@@ -528,7 +547,7 @@ export type NotificationRead = {
   isRead: true;
 };
 
-export type NotificationType = "BID_OUTBID" | "AUCTION_WON" | "RESERVE_NOT_MET" | "LISTING_APPROVED" | "LISTING_REJECTED" | "NEW_REVIEW" | "ITEM_SHIPPED" | "PAYOUT_RECEIVED" | "DISPUTE_RAISED" | "DISPUTE_RESOLVED" | "AUCTION_CANCELLED" | "SECOND_CHANCE_OFFER" | "LISTING_RELISTED" | "REVIEW_REPLY" | "LISTING_REMOVED" | "BID_RECEIVED" | "NOT_SHIPPED_REPORTED" | "SALE_REFUNDED" | "SELLER_WELCOME" | "SELLER_LIMIT_NEAR" | "SELLER_GRADUATED" | "SELLER_LIMIT_RETURNED" | "SELLER_REVOKED" | "SELLER_RESTORED" | "SELLER_LIMIT_CHANGED" | "SELLER_LIMIT_REQUESTED" | "SELLER_KYC_SUBMITTED" | "SELLER_KYC_APPROVED" | "SELLER_KYC_REJECTED" | "SELLER_KYC_REVERIFY_REQUESTED" | "SELLER_APPEAL_RECEIVED" | "SELLER_APPEAL_APPROVED" | "SELLER_APPEAL_REJECTED" | "SELLER_BANK_CHANGE_REQUESTED" | "SELLER_BANK_CHANGE_APPROVED" | "SELLER_BANK_CHANGE_REJECTED" | (string & Record<never, never>);
+export type NotificationType = "BID_OUTBID" | "AUCTION_WON" | "RESERVE_NOT_MET" | "LISTING_APPROVED" | "LISTING_REJECTED" | "NEW_REVIEW" | "ITEM_SHIPPED" | "PAYOUT_RECEIVED" | "DISPUTE_RAISED" | "DISPUTE_RESOLVED" | "AUCTION_CANCELLED" | "SECOND_CHANCE_OFFER" | "LISTING_RELISTED" | "REVIEW_REPLY" | "LISTING_REMOVED" | "BID_RECEIVED" | "NOT_SHIPPED_REPORTED" | "SALE_REFUNDED" | "SELLER_WELCOME" | "SELLER_LIMIT_NEAR" | "SELLER_GRADUATED" | "SELLER_LIMIT_RETURNED" | "SELLER_REVOKED" | "SELLER_RESTORED" | "SELLER_LIMIT_CHANGED" | "SELLER_LIMIT_REQUESTED" | "SELLER_KYC_SUBMITTED" | "SELLER_KYC_APPROVED" | "SELLER_KYC_REJECTED" | "SELLER_KYC_REVERIFY_REQUESTED" | "SELLER_APPEAL_RECEIVED" | "SELLER_APPEAL_APPROVED" | "SELLER_APPEAL_REJECTED" | "SELLER_BANK_CHANGE_REQUESTED" | "SELLER_BANK_CHANGE_APPROVED" | "SELLER_BANK_CHANGE_REJECTED" | "DEPOSIT_RETURNING" | "DEPOSIT_RETURNED" | "DEPOSIT_FORFEITED" | "DEPOSIT_NEEDS_ADMIN" | (string & Record<never, never>);
 
 export type OtpIssued = {
   message: string;
@@ -693,6 +712,7 @@ export type RefundSaleRequest = {
 
 export type RefundSummary = {
   amount: number;
+  depositAmount?: number;
   reason?: RefundReason;
   reasonText?: string;
   refundedBy?: RefundedBy;
@@ -963,6 +983,18 @@ export type SetSellerLimitRequest = {
   value: number | null;
 };
 
+export type StuckDepositReturn = {
+  paymentId: string;
+  auctionId: string;
+  auctionTitle: string;
+  bidderName: string;
+  amount: number;
+  tracker: string;
+  tries: number;
+  lastError: string | null;
+  createdAt: string;
+};
+
 export type SubmitKycRequest = {
   cnicNumber: string;
   cnicFrontPublicId: string;
@@ -1082,6 +1114,9 @@ export type WonTransaction = {
   sellerName: string;
   sellerPhone?: string;
   finalAmount: number;
+  depositApplied: number;
+  amountDue: number;
+  paymentDueAt?: string;
   status: TransactionStatus;
   lastPaymentError?: string;
   shippedAt?: string;
@@ -1102,6 +1137,9 @@ export type WonTransaction = {
 /** What each documented GET returns, unwrapped from the response envelope. */
 export interface GetEndpoints {
   "/admin/analytics": Analytics;
+  "/admin/deposit-returns": {
+    items: StuckDepositReturn[];
+  };
   "/admin/disputes": AdminDispute[];
   "/admin/reports": PaginatedAdminReports;
   "/admin/seller-bank-accounts": PaginatedBankChanges;
@@ -1148,6 +1186,14 @@ export interface PostEndpoints {
   "/admin/auctions/{auctionId}/cancel": {
     auctionId: string;
     status: "CANCELLED";
+  };
+  "/admin/deposit-returns/{paymentId}/mark-done": {
+    paymentId: string;
+    status: "DONE";
+  };
+  "/admin/deposit-returns/{paymentId}/retry": {
+    paymentId: string;
+    status: "PENDING";
   };
   "/admin/disputes/{disputeId}/resolve": {
     disputeId: string;
@@ -1197,6 +1243,10 @@ export interface PostEndpoints {
     auctionId: string;
     status: "CANCELLED";
   };
+  "/auctions/{auctionId}/deposit/checkout": {
+    checkoutUrl: string;
+  };
+  "/auctions/{auctionId}/deposit/confirm": Deposit;
   "/auctions/{auctionId}/end-now": {
     auctionId: string;
     status: "CLOSED";
@@ -1227,6 +1277,9 @@ export interface PostEndpoints {
   "/listings/{listingId}/reject": Rejection;
   "/notifications/read-all": Message;
   "/notifications/{notificationId}/read": NotificationRead;
+  "/payments/webhooks/safepay": {
+    received: true;
+  };
   "/payments/{transactionId}/confirm-receipt": {
     transactionId: string;
     status: "DELIVERED";
@@ -1325,6 +1378,7 @@ export interface DeleteEndpoints {
 /** The body each documented POST expects. */
 export interface PostRequests {
   "/admin/auctions/{auctionId}/cancel": CancelAuctionRequest;
+  "/admin/deposit-returns/{paymentId}/mark-done": MarkDepositReturnDoneRequest;
   "/admin/disputes/{disputeId}/resolve": ResolveDisputeRequest;
   "/admin/listings/{listingId}/takedown": TakedownListingRequest;
   "/admin/seller-bank-accounts/{id}/reject": BankDecisionRequest;

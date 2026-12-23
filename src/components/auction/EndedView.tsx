@@ -66,7 +66,9 @@ export default function EndedView({
 
         {outcome === 'cancelled' && (
           <p className="text-[13px] text-secondary leading-[20px]">
-            No one bought this item and no one was charged.
+            {auction.depositAmount === null
+              ? 'No one bought this item and no one was charged.'
+              : 'No one bought this item. Any deposit paid for it goes back.'}
           </p>
         )}
 
