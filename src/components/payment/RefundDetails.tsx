@@ -12,18 +12,26 @@ const DECIDED_BY: Record<RefundedBy, string> = {
  * references and when it should arrive. The server words it for whoever is looking and leaves out
  * what they may not see (a seller never gets "Back to" or "Expected"), so a row is shown only when
  * its field is present. A refund made before the record existed shows Amount and Payment ref only.
+ * A buyer's deposit goes back through Safepay and the rest to `paidTo`, so they get a line each.
  */
 export default function RefundDetails({ refund, className = '' }: { refund: RefundSummary; className?: string }) {
+  const { depositAmount, paidTo } = refund;
+  const where: Array<[string, string | undefined]> = depositAmount
+    ? [
+        ['Deposit', `${pkr(depositAmount)}, back the way it was paid on Safepay`],
+        ['The rest', `${pkr(refund.amount - depositAmount)}${paidTo ? ` to ${paidTo}` : ''}`],
+      ]
+    : [['Back to', paidTo]];
   const rows: Array<[string, string | undefined]> = [
     ['Amount', pkr(refund.amount)],
-    ['Back to', refund.paidTo],
+    ...where,
     ['Why', refund.reasonText],
     ['Note', refund.note],
     ['Decided by', refund.refundedBy ? DECIDED_BY[refund.refundedBy] : undefined],
     ['Date', refund.refundedAt ? dateTimeShort(refund.refundedAt) : undefined],
     ['Refund ref', refund.refundReference],
     ['Payment ref', refund.paymentReference],
-    ['Expected', refund.expectedArrival],
+    [depositAmount ? 'The rest expected' : 'Expected', refund.expectedArrival],
   ];
 
   return (

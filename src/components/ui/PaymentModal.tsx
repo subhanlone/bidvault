@@ -5,6 +5,7 @@ import Button from './Button';
 import { pkr } from '../../utils/format';
 import { useDialog } from '../../hooks/useDialog';
 import PayWithList from '../payment/PayWithList';
+import DepositBreakdown from '../payment/DepositBreakdown';
 import type { PaymentMethod, PayTransactionRequest } from '../../types/api';
 import {
   BANK_REFERENCE_PATTERN, METHOD_LABEL, SIMULATED_BANK_ACCOUNT, formatCardNumber, formatExpiry, normalizePkMobile,
@@ -14,6 +15,10 @@ interface Props {
   transactionId: string;
   auctionTitle: string;
   finalAmount: number;
+  /** The part of the price the buyer's deposit covers; 0 without one. */
+  depositApplied: number;
+  /** What is paid here. */
+  amountDue: number;
   onSuccess: () => void;
   onClose: () => void;
 }
@@ -25,7 +30,7 @@ type MethodPart = DistributiveOmit<PayTransactionRequest, 'deliveryAddress' | 'd
 const inputClass =
   'w-full border border-border-light rounded-md px-4 py-[10px] bg-surface text-[13px] text-navy placeholder:text-placeholder focus:outline-none focus:ring-2 focus:ring-primary/40';
 
-function CheckoutForm({ transactionId, auctionTitle, finalAmount, onSuccess }: Props) {
+function CheckoutForm({ transactionId, auctionTitle, finalAmount, depositApplied, amountDue, onSuccess }: Props) {
   // Each label is tied to its field by id: a bare <label> next to a field names nothing.
   const fieldId = useId();
   const [loading, setLoading] = useState(false);
@@ -42,7 +47,7 @@ function CheckoutForm({ transactionId, auctionTitle, finalAmount, onSuccess }: P
   const [walletNumber, setWalletNumber] = useState('');
   const [bankReference, setBankReference] = useState('');
 
-  const amount = pkr(finalAmount);
+  const amount = pkr(amountDue);
   const submitLabel = !method
     ? 'Choose how to pay'
     : method === 'BANK_TRANSFER'
@@ -132,9 +137,15 @@ function CheckoutForm({ transactionId, auctionTitle, finalAmount, onSuccess }: P
         <p className="font-bold text-[14px] text-navy">{auctionTitle}</p>
       </div>
 
-      <div className="flex justify-between items-center bg-surface border border-border-light rounded-md px-4 py-3">
-        <span className="text-[13px] text-muted">Total Amount</span>
-        <span className="font-extrabold text-[18px] text-success">{pkr(finalAmount)}</span>
+      <div className="bg-surface border border-border-light rounded-md px-4 py-3">
+        {depositApplied > 0 ? (
+          <DepositBreakdown price={finalAmount} deposit={depositApplied} rest={amountDue} restLabel="Left to pay" />
+        ) : (
+          <div className="flex justify-between items-center">
+            <span className="text-[13px] text-muted">Total Amount</span>
+            <span className="font-extrabold text-[18px] text-success">{amount}</span>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-4">
@@ -272,7 +283,8 @@ function CheckoutForm({ transactionId, auctionTitle, finalAmount, onSuccess }: P
   );
 }
 
-export default function PaymentModal({ transactionId, auctionTitle, finalAmount, onSuccess, onClose }: Props) {
+export default function PaymentModal(props: Props) {
+  const { onClose } = props;
   const dialogRef = useDialog<HTMLDivElement>(true, onClose);
 
   return (
@@ -296,13 +308,7 @@ export default function PaymentModal({ transactionId, auctionTitle, finalAmount,
           </button>
         </div>
 
-        <CheckoutForm
-          transactionId={transactionId}
-          auctionTitle={auctionTitle}
-          finalAmount={finalAmount}
-          onSuccess={onSuccess}
-          onClose={onClose}
-        />
+        <CheckoutForm {...props} />
       </div>
     </div>
   );

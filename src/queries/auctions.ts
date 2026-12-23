@@ -328,12 +328,45 @@ export function usePlaceBid() {
       });
     },
     onError: (err, { auctionId }) => {
+      // The page thought the deposit was paid (or not needed) and the server disagrees: ask again.
+      if (err instanceof ApiError && err.code === 'deposit-required') {
+        void queryClient.invalidateQueries({ queryKey: keys.auctions.detail(auctionId), exact: true });
+      }
       // A 422 means the auction moved on while this bid was in flight (a higher bid landed first,
       // or it closed). Refetch it so the panel shows where it stands now, even with the socket down.
       if (err instanceof ApiError && err.status === 422) {
         void queryClient.invalidateQueries({ queryKey: keys.auctions.detail(auctionId), exact: true });
         void queryClient.invalidateQueries({ queryKey: keys.bids.forAuction(auctionId) });
       }
+    },
+  });
+}
+
+/**
+ * Opens (or reopens) the payment of the viewer's deposit and leaves for Safepay's page. The server
+ * offers the same payment again until it is paid, so pressing twice cannot charge twice. A refusal
+ * usually means the page is behind (already paid, or the auction is over), so the auction is refetched.
+ */
+export function useDepositCheckout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (auctionId: string) => api.post(`/auctions/${auctionId}/deposit/checkout`),
+    onSuccess: ({ checkoutUrl }) => { window.location.assign(checkoutUrl); },
+    onError: (_err, auctionId) => {
+      void queryClient.invalidateQueries({ queryKey: keys.auctions.detail(auctionId), exact: true });
+    },
+  });
+}
+
+/** Asks the server to ask Safepay about the viewer's payment, and puts the answer in the cached auction. */
+export function useConfirmDeposit() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (auctionId: string) => api.post(`/auctions/${auctionId}/deposit/confirm`),
+    onSuccess: (myDeposit, auctionId) => {
+      if (myDeposit.status === 'PENDING') return;
+      queryClient.setQueryData<Auction>(keys.auctions.detail(auctionId), (old) => old && { ...old, myDeposit });
+      void queryClient.invalidateQueries({ queryKey: keys.auctions.detail(auctionId), exact: true });
     },
   });
 }

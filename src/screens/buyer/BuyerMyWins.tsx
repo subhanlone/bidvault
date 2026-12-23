@@ -8,9 +8,10 @@ import PaymentModal from '../../components/ui/PaymentModal';
 import { api } from '../../services/api';
 import { useNow } from '../../hooks/useNow';
 import type { TransactionStatus, WonTransaction } from '../../types/openapi';
-import { dateMedium, dateTimeShort, pkr } from '../../utils/format';
+import { dateMedium, dateTimeLong, dateTimeShort, pkr } from '../../utils/format';
 import LoadingStatus from '../../components/ui/LoadingStatus';
 import RefundDetails from '../../components/payment/RefundDetails';
+import DepositBreakdown from '../../components/payment/DepositBreakdown';
 import { paidWithText } from '../../utils/payment';
 
 // FR-14: the generated contract type, not a hand-written copy. The copy had drifted (it lacked
@@ -70,6 +71,25 @@ function AwaitingShipment({ tx, now, onReport }: { tx: WinTransaction; now: numb
         : 'Payment received — waiting for the seller to ship your item.'}
     </p>
   );
+}
+
+const PAID: TransactionStatus[] = ['COMPLETED', 'SHIPPED', 'DELIVERED', 'DISPUTED'];
+
+/** What the winner's deposit covers, while there is still something to pay and once there is not. */
+function DepositPart({ tx }: { tx: WinTransaction }) {
+  if (tx.depositApplied === 0) return null;
+  if (tx.status === 'PENDING' || tx.status === 'FAILED') {
+    return (
+      <section aria-label={`What is left to pay for ${tx.auctionTitle}`} className="mt-4 bg-bg border border-border-light rounded-md px-3 py-3">
+        <DepositBreakdown price={tx.finalAmount} deposit={tx.depositApplied} rest={tx.amountDue} restLabel="Left to pay" />
+        {tx.paymentDueAt && (
+          <p className="mt-2 text-[12px] font-semibold text-warning">Pay by {dateTimeLong(tx.paymentDueAt)}, or you lose the deposit.</p>
+        )}
+      </section>
+    );
+  }
+  if (!PAID.includes(tx.status)) return null;
+  return <p className="mt-3 text-[12px] text-muted text-center">Your {pkr(tx.depositApplied)} deposit counted toward the price.</p>;
 }
 
 function WinCardSkeleton() {
@@ -246,6 +266,8 @@ export default function BuyerMyWins() {
                         </div>
                       </div>
 
+                      <DepositPart tx={tx} />
+
                       {tx.status === 'PENDING' && (
                         <>
                           {tx.lastPaymentError && (
@@ -417,6 +439,8 @@ export default function BuyerMyWins() {
           transactionId={selectedTx.transactionId}
           auctionTitle={selectedTx.auctionTitle}
           finalAmount={selectedTx.finalAmount}
+          depositApplied={selectedTx.depositApplied}
+          amountDue={selectedTx.amountDue}
           onSuccess={handlePaymentSuccess}
           onClose={() => setSelectedTx(null)}
         />

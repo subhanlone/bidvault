@@ -7,9 +7,11 @@ import { useTimer } from '../../hooks/useTimer';
 import { useNow } from '../../hooks/useNow';
 import { useAuctionRoom } from '../../hooks/useAuctionRoom';
 import { useSignInLink } from '../../hooks/useSignInLink';
+import { useDepositReturn } from '../../hooks/useDepositReturn';
 import { SiteNavbar, AuctionThumbnail, ErrorState } from '../../components/ui';
 import BidHistory, { type Viewer } from '../../components/auction/BidHistory';
 import MemberBidPanel, { GuestBidPanel, PendingBidPanel, TimerCard } from '../../components/auction/BidPanel';
+import { DepositNotice } from '../../components/auction/DepositCard';
 import BuyingRules from '../../components/auction/BuyingRules';
 import EndedView from '../../components/auction/EndedView';
 import SellerCard from '../../components/auction/SellerCard';
@@ -48,6 +50,7 @@ export default function AuctionPage() {
   // on a cold load is a page, not "Auction not found".
   const { data: auction, isPending, isError, error, isFetching, refetch } = useAuctionDetail(auctionId);
   const { data: bids = [] } = useBids(auctionId, viewer === 'member');
+  const depositReturn = useDepositReturn(auctionId, viewer === 'member');
   const timer = useTimer(auction?.endTime ?? FALLBACK_END_TIME);
 
   // Socket subscription — re-subscribes automatically on reconnect. A guest's socket is told the
@@ -278,7 +281,7 @@ export default function AuctionPage() {
             ))}
           </div>
 
-          <BuyingRules city={auction.sellerCity} province={auction.sellerProvince} />
+          <BuyingRules city={auction.sellerCity} province={auction.sellerProvince} depositAmount={auction.depositAmount} />
 
           <BidHistory key={auction.auctionId} auctionId={auction.auctionId} bidCount={auction.bidCount} viewer={viewer} />
         </div>
@@ -289,11 +292,15 @@ export default function AuctionPage() {
             ← Back to Auctions
           </Link>
 
+          {auction.depositAmount !== null && viewer === 'member' && !isOwnAuction && (
+            <DepositNotice deposit={auction.myDeposit} back={depositReturn} isLive={isLive} hidesHeld={viewerWon} />
+          )}
+
           {isLive ? (
             <>
               <TimerCard timer={timer} currentBid={auction.currentBid} />
               {viewer === 'member' && user ? (
-                <MemberBidPanel auction={auction} user={user} bids={bids} isFinalCountdown={isFinalCountdown} />
+                <MemberBidPanel auction={auction} user={user} bids={bids} isFinalCountdown={isFinalCountdown} checkingDeposit={depositReturn === 'checking' || depositReturn === 'slow'} />
               ) : viewer === 'guest' ? (
                 <GuestBidPanel auction={auction} />
               ) : (

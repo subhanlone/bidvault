@@ -20,12 +20,12 @@ const EMAIL = `pay-${Date.now()}@test.local`;
 
 const PENDING = {
   transactionId: 'tx-pending-1', auctionId: 'a-1', auctionTitle: 'Sony WH-1000XM4 Headphones', auctionEmoji: '🎧',
-  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 30_000, status: 'PENDING',
+  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 30_000, depositApplied: 0, amountDue: 30_000, status: 'PENDING',
   createdAt: new Date().toISOString(), reviewed: false,
 } satisfies WonTransaction;
 const REFUNDED = {
   transactionId: 'tx-refunded-1', auctionId: 'a-2', auctionTitle: 'Kindle Paperwhite', auctionEmoji: '📚',
-  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 18_500, status: 'REFUNDED',
+  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 18_500, depositApplied: 0, amountDue: 18_500, status: 'REFUNDED',
   createdAt: new Date().toISOString(), reviewed: false,
   payment: { method: 'JAZZCASH', methodLabel: 'JazzCash', accountHint: '0300•••567' },
   refund: {
@@ -39,10 +39,16 @@ const REFUNDED = {
 // Refunded before the refund record existed: the server sends only the amount and payment reference.
 const LEGACY_REFUNDED = {
   transactionId: 'tx-legacy-1', auctionId: 'a-3', auctionTitle: 'Nokia 3310 Classic', auctionEmoji: '📱',
-  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 4_000, status: 'REFUNDED',
+  auctionImageUrl: '', sellerName: 'Sana Seller', finalAmount: 4_000, depositApplied: 0, amountDue: 4_000, status: 'REFUNDED',
   createdAt: new Date().toISOString(), reviewed: false,
   payment: { method: 'CARD', methodLabel: 'Card' },
   refund: { amount: 4_000, paymentReference: 'PAY-legacy0001' },
+} satisfies WonTransaction;
+
+// Won on an auction that asked for a deposit: PKR 5,000 is already paid, on Safepay.
+const WITH_DEPOSIT = {
+  ...PENDING, transactionId: 'tx-deposit-1', auctionTitle: 'Canon AE-1 Camera',
+  finalAmount: 21_000, depositApplied: 5_000, amountDue: 16_000, paymentDueAt: '2027-01-05T09:00:00.000Z',
 } satisfies WonTransaction;
 
 const DELIVERY = { deliveryAddress: '12 Canal Road, Gulberg, Lahore', deliveryPhone: '0321 7654321' };
@@ -259,5 +265,85 @@ test.describe('A refunded sale', () => {
     for (const value of ['JazzCash 0300•••567', 'The seller could not send the item', 'Item broke in storage', 'The seller', 'RFD-abcdefghijkl', 'PAY-abc123def456', 'Immediately (simulated: no real money moves)']) {
       await expect(card.getByText(value, { exact: true })).toBeVisible();
     }
+  });
+});
+
+test.describe('A sale with a deposit', () => {
+  async function winsAre(wins: WonTransaction[]) {
+    await page.route('**/api/v1/payments/my-wins', (route) => route.fulfill({ json: { success: true, data: wins } }));
+  }
+
+  test('My Wins and the payment window ask only for what is left', async () => {
+    await winsAre([WITH_DEPOSIT]);
+    await page.goto('/buyer/my-wins');
+    const left = page.getByRole('region', { name: 'What is left to pay for Canon AE-1 Camera' });
+    await expect(left).toContainText(/Price\s*PKR 21,000/);
+    await expect(left).toContainText(/Deposit paid\s*PKR 5,000/);
+    await expect(left).toContainText(/Left to pay\s*PKR 16,000/);
+    await expect(left).toContainText(/Pay by .*5 Jan.*, or you lose the deposit\./);
+
+    const dialog = await openPayment();
+    await expect(dialog).toContainText(/Price\s*PKR 21,000/);
+    await expect(dialog).toContainText(/Deposit paid\s*PKR 5,000/);
+    await expect(dialog).toContainText(/Left to pay\s*PKR 16,000/);
+    await dialog.getByRole('radio', { name: 'Bank transfer' }).check();
+    await expect(dialog.getByText(/^Send PKR 16,000 to /)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'I have paid PKR 16,000' })).toBeVisible();
+    await dialog.getByRole('radio', { name: 'JazzCash' }).check();
+    await expect(dialog.getByRole('button', { name: 'Pay PKR 16,000 with JazzCash' })).toBeVisible();
+  });
+
+  test('once it is paid, or cancelled, nothing is asked for', async () => {
+    await winsAre([
+      { ...WITH_DEPOSIT, status: 'COMPLETED', paymentDueAt: undefined, payment: { method: 'JAZZCASH', methodLabel: 'JazzCash', accountHint: '0300•••567' } },
+      { ...WITH_DEPOSIT, transactionId: 'tx-void', auctionTitle: 'Voided Lens', status: 'VOIDED', paymentDueAt: undefined },
+    ]);
+    await page.goto('/buyer/my-wins');
+    await expect(page.getByText('Your PKR 5,000 deposit counted toward the price.')).toHaveCount(1);
+    await expect(page.getByText(/Left to pay|lose the deposit/)).toHaveCount(0);
+  });
+
+  test('a sale without a deposit says nothing about one', async () => {
+    await winsAre([PENDING]);
+    await page.goto('/buyer/my-wins');
+    const dialog = await openPayment();
+    await expect(dialog).toContainText(/Total Amount\s*PKR 30,000/);
+    await expect(page.getByText(/deposit|left to pay/i)).toHaveCount(0);
+  });
+
+  test('a refund names the deposit apart from the rest', async () => {
+    await winsAre([{ ...REFUNDED, finalAmount: 18_500, depositApplied: 5_000, amountDue: 13_500, refund: { ...REFUNDED.refund, depositAmount: 5_000 } }]);
+    await page.goto('/buyer/my-wins');
+    const refund = page.getByRole('region', { name: /Refund details/ });
+    await expect(refund).toContainText(/Amount\s*PKR 18,500/);
+    await expect(refund).toContainText(/Deposit\s*PKR 5,000, back the way it was paid on Safepay/);
+    await expect(refund).toContainText(/The rest\s*PKR 13,500 to JazzCash 0300•••567/);
+    await expect(refund).not.toContainText('Back to');
+  });
+
+  const INVOICE = {
+    invoiceNumber: 'INV-1', transactionId: 'tx-deposit-1', auctionTitle: 'Canon AE-1 Camera', category: 'Cameras',
+    buyerName: 'Pay Probe', buyerEmail: 'b@test.local', sellerName: 'Sana Seller', sellerEmail: 's@test.local',
+    amount: 21_000, depositApplied: 5_000, amountDue: 16_000, createdAt: new Date().toISOString(),
+  };
+  for (const [status, total, rest] of [
+    ['PENDING', /Price\s*PKR 21,000/, /Left to pay\s*PKR 16,000/],
+    ['COMPLETED', /Amount Paid\s*PKR 21,000/, /Paid after winning\s*PKR 16,000/],
+  ] as const) {
+    test(`the invoice shows the deposit: ${status}`, async () => {
+      await page.route('**/api/v1/payments/tx-deposit-1/invoice', (route) => route.fulfill({ json: { success: true, data: { ...INVOICE, status } } }));
+      await page.goto('/transactions/tx-deposit-1/invoice');
+      const main = page.getByRole('main');
+      await expect(main).toContainText(total);
+      await expect(main).toContainText(/Deposit paid\s*PKR 5,000/);
+      await expect(main).toContainText(rest);
+    });
+  }
+
+  test('the invoice of a cancelled sale does not say it was paid', async () => {
+    await page.route('**/api/v1/payments/tx-deposit-1/invoice', (route) => route.fulfill({ json: { success: true, data: { ...INVOICE, status: 'VOIDED' } } }));
+    await page.goto('/transactions/tx-deposit-1/invoice');
+    await expect(page.getByRole('main')).toContainText(/Price\s*PKR 21,000/);
+    await expect(page.getByText(/Amount Paid|Left to pay|Paid after winning/)).toHaveCount(0);
   });
 });

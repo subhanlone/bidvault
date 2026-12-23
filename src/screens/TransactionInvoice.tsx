@@ -8,6 +8,7 @@ import { readMode } from '../utils/account';
 import { dateLong, dateTimeShort, pkr } from '../utils/format';
 import LoadingStatus from '../components/ui/LoadingStatus';
 import RefundDetails from '../components/payment/RefundDetails';
+import DepositBreakdown from '../components/payment/DepositBreakdown';
 import { paidWithText } from '../utils/payment';
 import type { Invoice } from '../types/openapi';
 
@@ -21,6 +22,37 @@ const STATUS_LABEL: Record<Invoice['status'], string> = {
   DISPUTED: 'Under Dispute',
   REFUNDED: 'Refunded',
 };
+
+/** The price, whether it was paid, and how a winner's deposit shared it. */
+function InvoiceAmount({ invoice }: { invoice: Invoice }) {
+  const unpaid = invoice.status === 'PENDING' || invoice.status === 'FAILED';
+  const wasPaid = !unpaid && invoice.status !== 'VOIDED';
+  return (
+    <div className="bg-bg border border-border-light rounded-md px-4 py-3">
+      {/* A cancelled sale's deposit went back or was kept: it is not part of a payment any more. */}
+      {invoice.depositApplied > 0 && unpaid ? (
+        <DepositBreakdown price={invoice.amount} deposit={invoice.depositApplied} rest={invoice.amountDue} restLabel="Left to pay" />
+      ) : (
+        <>
+          <div className="flex justify-between items-center">
+            <span className="text-[13px] text-muted">{wasPaid ? 'Amount Paid' : 'Price'}</span>
+            <span className={`font-extrabold text-[20px] ${wasPaid ? 'text-success' : 'text-navy'}`}>{pkr(invoice.amount)}</span>
+          </div>
+          {invoice.depositApplied > 0 && wasPaid && (
+            <dl className="m-0 mt-2 pt-2 border-t border-border-light flex flex-col gap-1.5 text-[13px]">
+              {[['Deposit paid', invoice.depositApplied] as const, ['Paid after winning', invoice.amountDue] as const].map(([label, amount]) => (
+                <div key={label} className="flex justify-between gap-4">
+                  <dt className="text-muted">{label}</dt>
+                  <dd className="m-0 font-semibold text-secondary">{pkr(amount)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function TransactionInvoice() {
   const { user, logout } = useAuth();
@@ -130,10 +162,7 @@ export default function TransactionInvoice() {
                 </div>
               )}
 
-              <div className="flex justify-between items-center bg-bg border border-border-light rounded-md px-4 py-3">
-                <span className="text-[13px] text-muted">Amount Paid</span>
-                <span className="font-extrabold text-[20px] text-success">{pkr(invoice.amount)}</span>
-              </div>
+              <InvoiceAmount invoice={invoice} />
 
               {invoice.payment && (
                 <p className="text-[13px] text-secondary text-center">{paidWithText(invoice.payment)}</p>

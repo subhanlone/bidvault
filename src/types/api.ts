@@ -6,6 +6,10 @@
 
 export type {
   Auction,
+  Deposit,
+  StuckDepositReturn,
+  Earnings,
+  Invoice,
   Listing,
   User,
   Bid,

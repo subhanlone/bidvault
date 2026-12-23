@@ -46,6 +46,8 @@ export function RealtimeBridge() {
     // whichever path cancelled it: seller withdrawal or admin takedown.
     function onAuctionCancelled(payload: { auctionId: string }) {
       applyAuctionCancelledToCache(queryClient, payload.auctionId);
+      // Only the server knows what became of the viewer's deposit.
+      void queryClient.invalidateQueries({ queryKey: keys.auctions.detail(payload.auctionId), exact: true });
     }
 
     // The seller concluded this auction early (Conclude Now). Everyone watching its room, guests included,

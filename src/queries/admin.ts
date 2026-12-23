@@ -50,6 +50,27 @@ export function useOpenReportCount(enabled: boolean) {
   });
 }
 
+/** Bidders' deposit payments that could not be sent back by themselves. */
+export function useStuckDepositReturns() {
+  return useQuery({
+    queryKey: keys.admin.depositReturns,
+    queryFn: () => api.get('/admin/deposit-returns'),
+    select: (page) => page.items,
+  });
+}
+
+/** With a note: the admin has returned the money by hand. Without: BidVault tries again. */
+export function useDepositReturnAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ paymentId, note }: { paymentId: string; note?: string }): Promise<void> => {
+      if (note === undefined) await api.post(`/admin/deposit-returns/${paymentId}/retry`);
+      else await api.post(`/admin/deposit-returns/${paymentId}/mark-done`, { note });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.admin.depositReturns }),
+  });
+}
+
 /** Mark a report ACTIONED or DISMISSED; every Reports tab and the badge refresh afterwards. */
 export function useResolveReport() {
   const queryClient = useQueryClient();
