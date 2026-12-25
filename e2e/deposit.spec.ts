@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { test, expect, type APIRequestContext, type Browser, type Page, type Route } from '@playwright/test';
 import type { Auction, StuckDepositReturn, WonTransaction } from '../src/types/api';
 import { approveKycFor, sellerTermsVersion } from './helpers/kyc';
+import { waitForRequestAllowance } from './helpers/rate-limit';
 import { startSafepayStub, STUB_PORT } from './helpers/safepay-stub';
 
 /**
@@ -115,6 +116,9 @@ test.beforeAll(async ({ browser, request }) => {
   unpaid = await depositAuction(request);
   sellerPage = await signedInPage(browser, seller);
   member = await signedInPage(browser, BUYER);
+});
+test.beforeEach(async ({ request }) => {
+  await waitForRequestAllowance(request);
 });
 test.afterEach(async () => {
   await member.unrouteAll({ behavior: 'ignoreErrors' });

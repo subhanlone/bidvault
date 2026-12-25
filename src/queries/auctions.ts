@@ -194,6 +194,33 @@ function refreshReserveIfUnmet(queryClient: QueryClient, auctionId: string) {
   }
 }
 
+/**
+ * Asks for one auction and its bids again. A page needs it on joining the auction's live room: a room
+ * only tells what happens after the join, so a bid between the page's own fetch and the join would
+ * otherwise stay unseen until a reload.
+ *
+ * `restart` drops a fetch already in flight and asks again, for when its answer may be too old. A
+ * page that joins as it opens has only just sent its fetch and keeps it; what it holds from an
+ * earlier visit is asked for again either way.
+ */
+export async function refreshAuction(queryClient: QueryClient, auctionId: string, restart: boolean): Promise<void> {
+  await Promise.all([keys.auctions.detail(auctionId), keys.bids.forAuction(auctionId)].map(async (queryKey) => {
+    if (restart) await queryClient.cancelQueries({ queryKey, exact: true });
+    await queryClient.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: restart });
+  }));
+}
+
+/**
+ * Called when a live event about an auction arrives. An answer still on its way may have been read
+ * before the event and would overwrite it (or, on a first load, the event has no cache to go to),
+ * so it is dropped and asked again. With nothing in flight, which is the usual case, no request is made.
+ */
+export function replaceAnswersInFlight(queryClient: QueryClient, auctionId: string): void {
+  const inFlight = [keys.auctions.detail(auctionId), keys.bids.forAuction(auctionId)]
+    .some((queryKey) => queryClient.isFetching({ queryKey, exact: true }) > 0);
+  if (inFlight) void refreshAuction(queryClient, auctionId, true);
+}
+
 function isAuction(item: unknown): item is Auction {
   return typeof item === 'object' && item !== null && 'auctionId' in item && !('auction' in item);
 }

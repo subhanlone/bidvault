@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getSocket } from '../services/socket';
-import { applyBidToCache, applyAuctionCancelledToCache, applyPriceToCache } from './auctions';
+import { applyBidToCache, applyAuctionCancelledToCache, applyPriceToCache, replaceAnswersInFlight } from './auctions';
 import { keys } from './keys';
 
 /**
@@ -25,6 +25,7 @@ export function RealtimeBridge() {
       bid: { bidId: string; amount: number; buyerName: string; timestamp: string };
     }) {
       const { auctionId, bid } = payload;
+      replaceAnswersInFlight(queryClient, auctionId);
       applyBidToCache(queryClient, auctionId, {
         bidId: bid.bidId,
         auctionId,
@@ -39,6 +40,7 @@ export function RealtimeBridge() {
     // move without the page learning who bid. Signed-in sockets get `bid:placed` and do not receive
     // this.
     function onAuctionPrice(payload: { auctionId: string; currentBid: number; bidCount: number }) {
+      replaceAnswersInFlight(queryClient, payload.auctionId);
       applyPriceToCache(queryClient, payload.auctionId, payload);
     }
 

@@ -1,5 +1,6 @@
-import { test, expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
 import { approveKycFor, sellerTermsVersion } from './helpers/kyc';
+import { waitForRequestAllowance } from './helpers/rate-limit';
 
 /**
  * The seller's live monitor and Conclude Now (End Now until 2026-11-28): the seller watches their auction's bids
@@ -105,7 +106,8 @@ async function withoutAiPolling(context: BrowserContext) {
 }
 
 test.describe('The seller live monitor', () => {
-  test.beforeEach(async ({ context }) => {
+  test.beforeEach(async ({ context, request }) => {
+    await waitForRequestAllowance(request);
     await withoutAiPolling(context);
   });
 
@@ -188,6 +190,96 @@ test.describe('The seller live monitor', () => {
     const ended = await request.post(`${API}/auctions/${auctionId}/end-now`, {
       headers: { Authorization: `Bearer ${seller.token}` },
       data: { expectedBid: 12_000 },
+    });
+    expect(ended.ok(), `end it (${ended.status()})`).toBeTruthy();
+  });
+
+  for (const when of ['before the live connection first opens', 'while the live connection is down'] as const) {
+    test(`a rival bid placed ${when} is shown without a reload`, async ({ page, request }) => {
+      const seller = await newSeller(request);
+      const { auctionId } = await liveAuction(request, seller);
+      await bid(request, auctionId, 10_000);
+
+      // Socket.IO opens every connection with plain requests, so holding those keeps the page
+      // loaded but not yet live; the WebSocket it moves to is kept here so that it can be cut.
+      const sockets: WebSocketRoute[] = [];
+      await page.routeWebSocket(/\/socket\.io\//, (ws) => {
+        const server = ws.connectToServer();
+        ws.onMessage((message) => {
+          if (message === '5') sockets.push(ws); // "upgrade": from here on the connection is this one
+          server.send(message);
+        });
+      });
+      let hold: Promise<void> | null = null;
+      let held = 0;
+      let release = () => {};
+      const holdConnections = () => { hold = new Promise((resolve) => { release = resolve; }); };
+      await page.route('**/socket.io/**', async (route) => {
+        if (hold) { held++; await hold; }
+        await route.continue();
+      });
+
+      const first = when === 'before the live connection first opens';
+      if (first) holdConnections();
+      await page.goto(`/auctions/${auctionId}`);
+      await expect(page.getByText('PKR 10,000').first()).toBeVisible();
+      if (!first) {
+        await bid(request, auctionId, 10_500);
+        await expect(page.getByText('PKR 10,500').first()).toBeVisible();
+        await expect.poll(() => sockets.length).toBeGreaterThan(0);
+        holdConnections();
+        for (const ws of sockets) await ws.close();
+      }
+      // The page is asking for a connection and has none.
+      await expect.poll(() => held, { timeout: 15_000 }).toBeGreaterThan(0);
+
+      await bid(request, auctionId, 13_700);
+      await expect(page.getByText('PKR 13,700')).toHaveCount(0);
+      release();
+      await expect(page.getByText('PKR 13,700').first()).toBeVisible({ timeout: 10_000 });
+
+      // Leave no live auction behind: the guest specs count the live ones.
+      const ended = await request.post(`${API}/auctions/${auctionId}/end-now`, {
+        headers: { Authorization: `Bearer ${seller.token}` },
+        data: { expectedBid: 13_700 },
+      });
+      expect(ended.ok(), `end it (${ended.status()})`).toBeTruthy();
+    });
+  }
+
+  test('a bid that arrives while the page is still loading is not overwritten by the older answer', async ({ page, request }) => {
+    const seller = await newSeller(request);
+    const { auctionId } = await liveAuction(request, seller);
+    await bid(request, auctionId, 10_000);
+
+    // The server answers before the bid, and that answer reaches the page after it.
+    let bidPlaced = false;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(`**/api/v1/auctions/${auctionId}`, async (route) => {
+      const response = await route.fetch();
+      if (!bidPlaced) await held;
+      await route.fulfill({ response });
+    });
+    let live = false;
+    let told = false;
+    page.on('websocket', (ws) => {
+      ws.on('framesent', ({ payload }) => { if (payload === '5') live = true; }); // moved to the WebSocket
+      ws.on('framereceived', ({ payload }) => { if (String(payload).includes('auction:price')) told = true; });
+    });
+
+    await page.goto(`/auctions/${auctionId}`);
+    await expect.poll(() => live).toBe(true);
+    bidPlaced = true;
+    await bid(request, auctionId, 13_700);
+    await expect.poll(() => told).toBe(true);
+    release();
+    await expect(page.getByText('PKR 13,700').first()).toBeVisible({ timeout: 10_000 });
+
+    // Leave no live auction behind: the guest specs count the live ones.
+    const ended = await request.post(`${API}/auctions/${auctionId}/end-now`, {
+      headers: { Authorization: `Bearer ${seller.token}` },
+      data: { expectedBid: 13_700 },
     });
     expect(ended.ok(), `end it (${ended.status()})`).toBeTruthy();
   });
