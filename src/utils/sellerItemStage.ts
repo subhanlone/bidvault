@@ -1,6 +1,6 @@
 import type { ListingCategory, ListingDraft } from '../types';
 import type { SellerItem, SellerItemAction, SellerItemTab } from '../types/api';
-import { conditionLabel, count, dateMedium, dateTimeShort, pkr, timeAgo, timeLeft } from './format';
+import { conditionLabel, count, dateMedium, dateTimeShort, endsIn, pkr, timeAgo } from './format';
 
 /**
  * How a seller's item reads on the My Items screen.
@@ -110,7 +110,7 @@ export function stageView(item: SellerItem, now: number): StageView {
           : bidCount > 0 && (auction?.currentBid ?? 0) >= reserve
             ? { label: 'Reserve met', variant: 'success' }
             : { label: 'Reserve not met', variant: 'warning' };
-      return view(auction ? `Ends in ${timeLeft(auction.endTime, now)}` : 'Live', auction ? dateTimeShort(auction.endTime) : '', 'primary', 1, 1, badge, [
+      return view(auction ? endsIn(auction.endTime, now) : 'Live', auction ? dateTimeShort(auction.endTime) : '', 'primary', 1, 1, badge, [
         bidCount > 0 ? fact('Current bid', pkr(auction?.currentBid ?? 0)) : fact('Start price', pkr(listing.startPrice)),
         fact('Bids · watching', `${bidCount === 0 ? 'No bids' : count(bidCount, 'bid')} · ${auction?.watcherCount ?? 0} watching`),
       ]);

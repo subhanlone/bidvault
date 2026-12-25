@@ -441,6 +441,36 @@ test.describe('The seller live monitor', () => {
     expect(cancelled.ok(), `cancel it (${cancelled.status()})`).toBeTruthy();
   });
 
+  test('in the last minute an auction is not called ended before it is', async ({ page, request }) => {
+    const seller = await newSeller(request);
+    const { auctionId, title } = await liveAuction(request, seller);
+    const res = await request.get(`${API}/auctions/${auctionId}`);
+    const { data } = (await res.json()) as { data: { endTime: string } };
+    const end = new Date(data.endTime).getTime();
+
+    // Only the browser's date is moved; the server keeps real time, and the page's timers keep running.
+    await page.clock.setFixedTime(new Date(end - 30_000));
+    await signIn(page, seller.email, PASSWORD);
+
+    await page.goto(`/browse?search=${encodeURIComponent(title)}`);
+    await expect(page.getByRole('article').filter({ hasText: title })).toContainText('less than a minute left');
+    await page.goto('/seller/items?tab=live');
+    await expect(page.getByText('Ends in less than a minute')).toBeVisible();
+    await page.goto(`/auctions/${auctionId}`);
+    await expect(page.getByText(/Ends in less than a minute/)).toBeVisible();
+
+    // The time is up and the server has not closed it yet.
+    await page.clock.setFixedTime(new Date(end + 1_000));
+    await page.reload();
+    await expect(page.getByText(/0 bids · Ended/)).toBeVisible();
+
+    const cancelled = await request.post(`${API}/auctions/${auctionId}/cancel`, {
+      headers: { Authorization: `Bearer ${seller.token}` },
+      data: { reason: 'Listed by the browser specs.' },
+    });
+    expect(cancelled.ok(), `cancel it (${cancelled.status()})`).toBeTruthy();
+  });
+
   test('lowering an unmet reserve to the current bid lets the seller conclude the sale', async ({ page, request }) => {
     const seller = await newSeller(request);
     const { auctionId } = await liveAuction(request, seller);
