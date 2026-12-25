@@ -117,12 +117,20 @@ export function timeAgo(value: string | Date, now: number): string {
   return `${Math.floor(hours / 24)} d ago`;
 }
 
-/** `2 h 14 m` / `1 d 6 h` / `9 m`, or `Ended` once the time has passed. Two units at most. */
+/** `2 h 14 m` / `1 d 6 h` / `9 m` / `less than a minute`, or `Ended` once the time has passed. Two units at most. */
 export function timeLeft(value: string | Date, now: number): string {
-  const minutes = Math.floor((toDate(value).getTime() - now) / 60_000);
-  if (minutes <= 0) return 'Ended';
+  const ms = toDate(value).getTime() - now;
+  if (ms <= 0) return 'Ended';
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes === 0) return 'less than a minute';
   const days = Math.floor(minutes / 1_440);
   const hours = Math.floor((minutes % 1_440) / 60);
   if (days > 0) return `${days} d ${hours} h`;
   return hours > 0 ? `${hours} h ${minutes % 60} m` : `${minutes} m`;
+}
+
+/** `Ends in 2 h 14 m`, or `Ended`: the server closes an auction a moment after its time has passed. */
+export function endsIn(value: string | Date, now: number): string {
+  const left = timeLeft(value, now);
+  return left === 'Ended' ? left : `Ends in ${left}`;
 }

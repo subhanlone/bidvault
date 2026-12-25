@@ -20,7 +20,7 @@ import AiValuationPanel from '../../components/auction/AiValuationPanel';
 import { ApiError } from '../../services/api';
 import { getCategoryFields } from '../../config/categoryFields';
 import { auctionOutcome } from '../../utils/auctionOutcome';
-import { conditionLabel, count, timeLeft, weekdayTime } from '../../utils/format';
+import { conditionLabel, count, endsIn, weekdayTime } from '../../utils/format';
 
 const FALLBACK_END_TIME = new Date(Date.now() + 3_600_000).toISOString();
 
@@ -247,7 +247,7 @@ export default function AuctionPage() {
             <h1 className="font-extrabold text-[18px] sm:text-[20px] text-navy mb-1">{auction.title}</h1>
             {isLive && (
               <p className="text-[13px] font-semibold text-secondary mb-3">
-                {count(auction.bidCount, 'bid')} · Ends in {timeLeft(auction.endTime, now)} · {weekdayTime(auction.endTime)}
+                {count(auction.bidCount, 'bid')} · {endsIn(auction.endTime, now)} · {weekdayTime(auction.endTime)}
               </p>
             )}
             <p className="text-[13px] text-muted leading-[20px]">{auction.description}</p>
